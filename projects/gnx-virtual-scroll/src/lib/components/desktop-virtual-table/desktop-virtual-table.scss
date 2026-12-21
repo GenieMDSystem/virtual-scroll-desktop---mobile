@@ -156,9 +156,13 @@
   align-items: stretch;
   box-sizing: border-box;
   border-bottom: 1px solid var(--row-border);
-  background: var(--surface);
+  background: var(--gnx-row-bg, var(--surface));
   cursor: default;
   user-select: none;
+
+  .desktop-shell--striped &--odd {
+    --gnx-row-bg: var(--gnx-row-stripe, #f6f8fa);
+  }
 
   /* --hover syncs frozen + center panes (separate viewports) */
   &:hover,

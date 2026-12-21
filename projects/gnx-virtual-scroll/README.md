@@ -56,6 +56,21 @@ import {
 </gnx-desktop-virtual-table>
 ```
 
+### Debug info and row striping
+
+```html
+<gnx-desktop-virtual-table
+  [dataSource]="source"
+  [columns]="columns"
+  [showDebugInfo]="false"
+  [striped]="true"
+/>
+```
+
+- `showDebugInfo` (default `true`) — toggles the metrics line under the title.
+- Every row gets `table-row--even` or `table-row--odd` based on its 0-based data index, consistent across frozen and scrolling panes.
+- `striped` (default `false`) — applies a default background to odd rows. Override the colour with the `--gnx-row-stripe` CSS variable.
+
 ## Build this package (from monorepo root)
 
 ```bash

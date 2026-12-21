@@ -78,6 +78,14 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
   readonly rowHeight = input(44);
   readonly ariaLabel = input('Virtual table');
   readonly title = input('Desktop Virtual Table');
+  /** Show the metrics line (counts, widths, modes) under the title. */
+  readonly showDebugInfo = input(true);
+  /**
+   * Zebra-stripe rows. Rows always get `table-row--even` / `table-row--odd`
+   * (0-based data index) for custom styling; this only applies the default
+   * stripe background (`--gnx-row-stripe`).
+   */
+  readonly striped = input(false);
   /**
    * ngx-datatable-compatible width mode.
    * Drag-resize stays available in every mode.
