@@ -16,6 +16,22 @@
     </div>
   }
 
+  @if (selectable()) {
+    <div class="toolbar">
+      <span class="toolbar__meta">
+        Selected {{ dataSource.selection.count() | number }} · tap a checkbox
+      </span>
+      <button
+        type="button"
+        class="toolbar__btn toolbar__btn--ghost"
+        [disabled]="dataSource.selection.isEmpty()"
+        (click)="clearSelection()"
+      >
+        Clear
+      </button>
+    </div>
+  }
+
   <!-- Own wrapper so fitToContent measures only the space left for the list -->
   <div class="patient-mobile__list">
     <gnx-mobile-virtual-list
@@ -23,11 +39,27 @@
       [itemSize]="cardHeight"
       [fitToContent]="true"
       [title]="title()"
+      [sortColumns]="sortable() ? columns : []"
+      [externalSorting]="externalSorting()"
+      (sort)="onSort($event)"
       ariaLabel="Patient cards"
     >
       <ng-template gnxVirtualItem let-patient>
-        <article class="patient-card" role="listitem">
+        <article
+          class="patient-card"
+          [class.patient-card--selected]="selectable() && isSelected(patient)"
+          role="listitem"
+        >
           <div class="patient-card__top">
+            @if (selectable()) {
+              <input
+                type="checkbox"
+                class="patient-card__check"
+                [checked]="isSelected(patient)"
+                [attr.aria-label]="'Select ' + patient.patientName"
+                (change)="toggleSelected(patient)"
+              />
+            }
             <div class="patient-card__identity">
               <span class="patient-card__name">{{ patient.patientName }}</span>
               <span class="patient-card__id">{{ patient.id }}</span>

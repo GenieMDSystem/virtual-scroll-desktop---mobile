@@ -2,7 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -19,6 +22,8 @@ import {
 } from 'gnx-virtual-scroll';
 import { buildPatientsArray, fetchPatientsPage } from '../demo/patient/patient.mock-api';
 import { Patient, PatientStatus } from '../demo/patient/patient.model';
+import { DemoControlsComponent } from '../features/demo-settings/demo-controls';
+import { DemoSettings } from '../features/demo-settings/demo-settings';
 
 type HeightMode = 'content' | 'fixed';
 type ViewMode = 'cards' | 'table';
@@ -78,6 +83,7 @@ const TABLE_COLUMNS: ColumnDef<Patient>[] = [
   selector: 'app-row-heights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DemoControlsComponent,
     MobileVirtualListComponent,
     DesktopVirtualTableComponent,
     VirtualItemDef,
@@ -89,6 +95,7 @@ const TABLE_COLUMNS: ColumnDef<Patient>[] = [
   styleUrls: ['./page-shared.scss', './row-heights.page.scss', './row-heights.table.scss'],
 })
 export class RowHeightsPage {
+  private readonly settings = inject(DemoSettings);
   private readonly list =
     viewChild<MobileVirtualListComponent<Patient>>(MobileVirtualListComponent);
   private readonly table =
@@ -107,8 +114,8 @@ export class RowHeightsPage {
   readonly columns = TABLE_COLUMNS;
 
   readonly mode = signal<HeightMode>('content');
-  readonly view = signal<ViewMode>('cards');
-  readonly data = signal<DataMode>('memory');
+  readonly view = computed((): ViewMode => (this.settings.isMobile() ? 'cards' : 'table'));
+  readonly data = computed((): DataMode => (this.settings.data() === 'memory' ? 'memory' : 'feed'));
   readonly jumpTo = signal(1);
 
   /** Expanded = expandAll XOR id is in `toggled`, so rows loaded later follow "Expand all". */
@@ -219,10 +226,12 @@ export class RowHeightsPage {
     this.toggled.set(new Set());
   }
 
-  setData(data: DataMode): void {
-    this.data.set(data);
-    this.jumpTo.set(1);
-    queueMicrotask(() => this.scrollToIndex(0, 'auto'));
+  constructor() {
+    effect(() => {
+      void this.source();
+      untracked(() => this.jumpTo.set(1));
+      queueMicrotask(() => this.scrollToIndex(0, 'auto'));
+    });
   }
 
   setStatus(patient: Patient, status: PatientStatus): void {

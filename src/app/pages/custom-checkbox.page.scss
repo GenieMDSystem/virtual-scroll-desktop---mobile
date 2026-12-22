@@ -1,0 +1,165 @@
+.cbx-demo {
+  min-height: 0;
+  gap: 0.7rem;
+}
+
+.cbx-demo__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.cbx-demo__table {
+  flex: 1;
+  min-height: 0;
+}
+
+.cbx {
+  --cbx-accent: #1f4d7a;
+  --cbx-border: #8aa3bb;
+
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  border: 2px solid var(--cbx-border);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+
+  &:focus-visible {
+    outline: 2px solid var(--cbx-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Round + square: filled box with a tick / dash */
+.cbx--round {
+  border-radius: 50%;
+}
+
+.cbx--square {
+  border-radius: 4px;
+  --cbx-accent: #0f7a5a;
+}
+
+.cbx--round,
+.cbx--square {
+  &.cbx--on,
+  &.cbx--some {
+    border-color: var(--cbx-accent);
+    background: var(--cbx-accent);
+  }
+
+  &.cbx--on::after {
+    content: '';
+    position: absolute;
+    left: 0.3rem;
+    top: 0.1rem;
+    width: 0.25rem;
+    height: 0.5rem;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  &.cbx--some::after {
+    content: '';
+    position: absolute;
+    left: 0.2rem;
+    right: 0.2rem;
+    top: calc(50% - 1px);
+    height: 2px;
+    background: #fff;
+  }
+}
+
+/* Switch: pill track with a sliding knob */
+.cbx--switch {
+  width: 2rem;
+  height: 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: #c3d0dc;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0.15rem;
+    left: 0.15rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+    transition: transform 120ms ease;
+  }
+
+  &.cbx--on {
+    background: var(--cbx-accent);
+
+    &::after {
+      transform: translateX(0.9rem);
+    }
+  }
+
+  &.cbx--some {
+    background: #7f9cb8;
+
+    &::after {
+      transform: translateX(0.45rem);
+    }
+  }
+}
+
+.status {
+  text-transform: capitalize;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  background: #dce6f0;
+  color: #1a334d;
+
+  &[data-status='approved'] {
+    background: #d5ecd9;
+    color: #15532c;
+  }
+
+  &[data-status='rejected'] {
+    background: #f3d6d6;
+    color: #7a2222;
+  }
+}
+
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  padding: 0.3rem 0.55rem;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--row-hover);
+  }
+
+  &--danger {
+    color: #7a2222;
+    border-color: #e2bdbd;
+  }
+}
+
+:host ::ng-deep .td--actions {
+  gap: 0.375rem;
+}

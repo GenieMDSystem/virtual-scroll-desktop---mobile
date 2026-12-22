@@ -46,8 +46,18 @@ export const DEMO_NAV: DemoNavItem[] = [
     blurb: 'User-defined cell & header templates',
   },
   {
+    path: 'custom-checkbox',
+    label: 'Custom checkbox',
+    blurb: 'Custom header & row checkbox UI',
+  },
+  {
     path: 'row-heights',
     label: 'Row heights',
     blurb: 'Per-row heights for cards and table, with infinite feed',
+  },
+  {
+    path: 'loading-states',
+    label: 'Loading & no data',
+    blurb: 'Custom loading / empty / error content, header stays visible',
   },
 ];

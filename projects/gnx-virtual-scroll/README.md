@@ -3,7 +3,7 @@
 Enterprise Angular CDK virtual scroll library — desktop virtualized table, mobile card list, shared data source, cache, frozen columns, resize, selection, internal/external sorting, and per-row heights.
 
 - **`gnx-desktop-virtual-table`** — three-pane table (frozen left | scrolling center | frozen right) with sort, resize, selection and custom cell/header templates.
-- **`gnx-mobile-virtual-list`** — virtualized card list with a custom item template.
+- **`gnx-mobile-virtual-list`** — virtualized card list with a custom item template and internal/external sorting.
 - **`VirtualDataSource`** — one data source for both components: static array, infinite feed, offset pages or cursor pages, with an LRU page cache.
 - **Per-row heights** — fixed or per-row height functions on both components, including infinite feeds.
 
@@ -197,6 +197,8 @@ Getters: `strategy`, `pageSize`, `isStatic`.
 | `loadMore()` / `ensureRange(start, end)` | Manual loading for infinite/cursor and offset respectively. |
 | `trackByIndex(index, item)` | `trackBy` for `cdkVirtualFor` that also handles `null` placeholders. |
 
+Page responses that arrive after `reset`, `setData`, `setFilter`, `applySorts` or `setPageSize` are discarded, so switching data or query while a request is in flight never mixes old rows into the new list.
+
 ## Desktop table — `gnx-desktop-virtual-table`
 
 `DesktopVirtualTableComponent<T>`
@@ -234,6 +236,8 @@ Getters: `strategy`, `pageSize`, `isStatic`.
 |---|---|
 | `<ng-template gnxVirtualCell column="key">` | Custom cell for a column. |
 | `<ng-template gnxVirtualHeader column="key">` | Custom header content for a column. |
+| `<ng-template gnxVirtualCheckboxHeader>` | Custom select-all control in the checkbox column header (`multi` only). |
+| `<ng-template gnxVirtualCheckboxCell>` | Custom row checkbox in the checkbox column. |
 
 ### Public methods
 
@@ -265,10 +269,16 @@ Use `viewChild(DesktopVirtualTableComponent)` to call it.
 | `ariaLabel` | `string` | `'Virtual list'` | `aria-label` of the list. |
 | `fitToContent` | `boolean` | `true` | Shrink the viewport to the content height when the list is shorter than its parent. |
 | `showMeta` | `boolean` | `true` | Show the built-in title / counts header. |
+| `sortColumns` | `ColumnDef<T>[]` | `[]` | Columns available for sorting — the same array you pass to the desktop table works. `sortable` columns appear in the sort bar; `valueAccessor` is used for internal sorting. |
+| `showSortBar` | `boolean` | `true` | Show the built-in "Sort by" bar (select + Asc/Desc button) when `sortColumns` has sortable columns. |
+| `externalSorting` | `boolean` | `true` | `true`: host/API sorts via `(sort)`; `false`: the list sorts loaded items itself. |
+| `sortChange` | `(event: SortEvent<T>) => void` | no-op | Callback alternative to the `(sort)` output (same payload). |
 
 ### Outputs
 
-None. React to state through the data source signals (`items`, `loading`, `error`, …).
+| Output | Payload | Description |
+|---|---|---|
+| `sort` | `SortEvent<T>` | Fired on every sort change, in both internal and external mode. |
 
 ### Content templates
 
@@ -283,11 +293,17 @@ Rows that are not loaded yet (offset strategy) render a skeleton instead of your
 | Method | Description |
 |---|---|
 | `scrollToIndex(index, behavior = 'auto')` | Scroll the item at `index` to the top of the list. |
+| `sortBy(prop \| null, dir = 'asc')` | Sort by one column, or clear with `null`. Emits `(sort)`. |
+| `toggleSortDirection()` | Flip the current sort between ascending and descending. |
+
+Read-only signals: `activeSorts`, `primarySort`, `displayItems` (items in display order).
 
 ### Host classes
 
 - `mobile-list--fit` — `fitToContent` is on.
 - `mobile-list--fitted` — content is shorter than the parent, so the host shrinks to fit.
+
+Give the list's parent a height. If the parent has no height, the viewport is capped at the window height so rows stay virtualized.
 
 ## Templates
 
@@ -317,6 +333,58 @@ Context `VirtualCellContext<T>`:
 ```
 
 Context `VirtualHeaderContext<T>`: `$implicit` / `column` — the `ColumnView<T>`. Sort and resize controls are still added by the table.
+
+### `gnxVirtualCheckboxHeader` / `gnxVirtualCheckboxCell` — custom checkboxes
+
+Replace the native checkboxes in the checkbox column (shown when `selection` is set and `checkboxSelection` is `true`). This works like ngx-datatable's `headerCheckboxable` / `checkboxable` templates with `selectFn` and `onCheckboxChangeFn`. Each template is optional; without one, the native checkbox is used.
+
+```html
+<gnx-desktop-virtual-table [dataSource]="source" [columns]="columns" [selection]="selection">
+  <ng-template
+    gnxVirtualCheckboxHeader
+    let-allRowsSelected="allRowsSelected"
+    let-indeterminate="indeterminate"
+    let-selectFn="selectFn"
+  >
+    <mat-checkbox
+      [checked]="allRowsSelected"
+      [indeterminate]="indeterminate"
+      (change)="selectFn(!allRowsSelected)"
+    />
+  </ng-template>
+
+  <ng-template
+    gnxVirtualCheckboxCell
+    let-isSelected="isSelected"
+    let-onCheckboxChangeFn="onCheckboxChangeFn"
+  >
+    <input type="checkbox" class="my-check" [checked]="isSelected" (click)="onCheckboxChangeFn($event)" />
+  </ng-template>
+</gnx-desktop-virtual-table>
+```
+
+Header context `VirtualCheckboxHeaderContext`:
+
+| Field | Type | Description |
+|---|---|---|
+| `$implicit` / `allRowsSelected` | `boolean` | Every loaded row is selected. |
+| `indeterminate` | `boolean` | Some, but not all, rows are selected. |
+| `state` | `'none' \| 'some' \| 'all'` | Combined select-all state. |
+| `selectedCount` | `number` | Number of selected rows. |
+| `selectFn` | `(checked?: boolean) => void` | `true` selects all loaded rows, `false` clears, no argument toggles. |
+
+Row context `VirtualCheckboxCellContext<T>`:
+
+| Field | Type | Description |
+|---|---|---|
+| `$implicit` / `row` | `T` | Row data. |
+| `index` | `number` | Row index in the displayed list. |
+| `isSelected` | `boolean` | Whether the row is selected. |
+| `onCheckboxChangeFn` | `(event?: Event) => void` | Toggles the row (or selects it, in `single` mode). |
+
+- Clicks inside the row template don't trigger row-click selection, so your control must call `onCheckboxChangeFn`. Clicking the empty part of the cell still toggles the row.
+- Pass the **click** event to `onCheckboxChangeFn` to keep Shift+click range selection. A `change` event works too, but it doesn't carry modifier keys.
+- The header template is only rendered in `multi` mode, same as the native select-all.
 
 ### `gnxVirtualItem` — `VirtualItemDef`
 
@@ -360,12 +428,28 @@ Drag-resize works in every mode. `ColumnView<T>` (passed to templates) adds the 
 
 ## Sorting
 
+Both components share the same sorting model.
+
 | `externalSorting` | Who sorts | What to do |
 |---|---|---|
 | `true` (default) | Your API or the data source | Handle `(sort)` and call `dataSource.applySorts(event.sorts)`. Static sources sort locally; remote sources reload with `PageRequest.sort`. |
-| `false` | The table, over loaded rows | Nothing required; `(sort)` still fires. |
+| `false` | The component, over loaded rows | Nothing required; `(sort)` still fires. |
 
-`sortType="multi"` stacks sorts; headers show a priority number when two or more columns are sorted. Changing `sortType` clears internal sorts.
+- **Desktop:** sort icons in column headers. `sortType="multi"` stacks sorts; headers show a priority number when two or more columns are sorted. Changing `sortType` clears internal sorts.
+- **Mobile:** cards have no headers, so pass `sortColumns` to get a "Sort by" bar (single column), or call `sortBy()` from your own controls.
+
+```html
+<gnx-mobile-virtual-list
+  [dataSource]="source"
+  [sortColumns]="columns"
+  [externalSorting]="false"
+  (sort)="onSort($event)"
+>
+  <ng-template gnxVirtualItem let-patient>…</ng-template>
+</gnx-mobile-virtual-list>
+```
+
+Internal sorting reorders only the rows loaded so far, so with an infinite feed new pages are merged into the sorted order as they arrive. With the `offset` strategy, use external sorting: unloaded rows sort last, so the visible range no longer matches server offsets.
 
 `SortEvent<T>`: `{ column, prevValue, newValue, sorts }`, where `sorts` is the full `SortPropDir[]` (`{ prop, dir: 'asc' | 'desc' }`) list to apply.
 
@@ -401,6 +485,8 @@ readonly selection = new SelectionModel<Patient>((p) => p.id);
 - Pointer helpers used by the table: `handleClick`, `handleCheckboxClick`, `handleSingleClick`.
 
 Selection is id-based, so it survives scrolling, sorting and page reloads.
+
+To restyle the checkboxes, see [custom checkboxes](#gnxvirtualcheckboxheader--gnxvirtualcheckboxcell--custom-checkboxes).
 
 ## Per-row heights
 

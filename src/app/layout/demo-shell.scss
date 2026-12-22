@@ -5,15 +5,19 @@
 
 .shell {
   display: grid;
-  grid-template-columns: minmax(240px, 280px) 1fr;
+  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
-  min-height: 100dvh;
+  overflow: hidden;
 }
 
 .shell__sidebar {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.35rem 1rem 1.5rem;
   border-right: 1px solid var(--border);
   background: rgb(255 255 255 / 88%);
@@ -89,20 +93,28 @@
   line-height: 1.4;
 }
 
+/* Grid stretches the routed page host so its `height: 100%` resolves */
 .shell__content {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  height: 100%;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
+
+  router-outlet {
+    display: none;
+  }
 }
 
 @media (max-width: 860px) {
   .shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .shell__sidebar {
+    max-height: 40dvh;
     border-right: 0;
     border-bottom: 1px solid var(--border);
     padding-bottom: 0.85rem;

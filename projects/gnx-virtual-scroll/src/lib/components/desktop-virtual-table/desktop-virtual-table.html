@@ -30,7 +30,9 @@
     class="table-frame"
     #tableFrame
     role="region"
+    [class.table-frame--state]="stateContext()"
     [attr.aria-label]="ariaLabel()"
+    [attr.aria-busy]="viewState() === 'loading'"
     tabindex="0"
     (keydown)="onTableKeydown($event)"
   >
@@ -41,21 +43,27 @@
             @if (showCheckboxColumn()) {
               <div class="th th--check" [style]="sizeStyle(checkboxColumnWidth())">
                 @if (showHeaderSelectAll()) {
-                  <input
-                    type="checkbox"
-                    class="row-check"
-                    [checked]="headerChecked()"
-                    [indeterminate]="headerIndeterminate()"
-                    [attr.aria-label]="'Select all rows'"
-                    [attr.title]="
-                      headerIndeterminate()
-                        ? 'Some rows selected'
-                        : headerChecked()
-                          ? 'Deselect all'
-                          : 'Select all'
-                    "
-                    (click)="onHeaderCheckboxClick($event)"
-                  />
+                  @if (checkboxHeaderDef(); as hdrCheck) {
+                    <ng-container
+                      *ngTemplateOutlet="hdrCheck.templateRef; context: checkboxHeaderContext()"
+                    />
+                  } @else {
+                    <input
+                      type="checkbox"
+                      class="row-check"
+                      [checked]="headerChecked()"
+                      [indeterminate]="headerIndeterminate()"
+                      [attr.aria-label]="'Select all rows'"
+                      [attr.title]="
+                        headerIndeterminate()
+                          ? 'Some rows selected'
+                          : headerChecked()
+                            ? 'Deselect all'
+                            : 'Select all'
+                      "
+                      (click)="onHeaderCheckboxClick($event)"
+                    />
+                  }
                 }
               </div>
             }
@@ -117,13 +125,21 @@
               @if (showCheckboxColumn()) {
                 <div class="td td--check" [style]="sizeStyle(checkboxColumnWidth())">
                   @if (row; as item) {
-                    <input
-                      type="checkbox"
-                      class="row-check"
-                      [checked]="isSelected(item)"
-                      [attr.aria-label]="'Select row'"
-                      (click)="onRowCheckboxClick(item, i, $event)"
-                    />
+                    @if (checkboxCellDef(); as cellCheck) {
+                      <div class="check-slot">
+                        <ng-container
+                          *ngTemplateOutlet="cellCheck.templateRef; context: checkboxCellContext(item, i)"
+                        />
+                      </div>
+                    } @else {
+                      <input
+                        type="checkbox"
+                        class="row-check"
+                        [checked]="isSelected(item)"
+                        [attr.aria-label]="'Select row'"
+                        (click)="onRowCheckboxClick(item, i, $event)"
+                      />
+                    }
                   }
                 </div>
               }
@@ -238,6 +254,10 @@
               }
             }
           </div>
+          @if (stateContext()) {
+            <!-- Keeps the body as wide as the columns so the header can still scroll sideways -->
+            <div class="state-spacer" [style.width.px]="centerWidth()"></div>
+          }
         </cdk-virtual-scroll-viewport>
       </div>
 
@@ -326,6 +346,52 @@
               }
             </div>
           </cdk-virtual-scroll-viewport>
+        </div>
+      }
+
+      @if (stateContext(); as ctx) {
+        <div
+          class="state-layer"
+          [class.state-layer--loading]="ctx.state === 'loading'"
+          [class.state-layer--empty]="ctx.state === 'empty'"
+          [style.bottom.px]="hScrollbarPx()"
+          role="status"
+          aria-live="polite"
+          (wheel)="onStateWheel($event)"
+        >
+          <div class="state-layer__content">
+            @if (ctx.state === 'loading') {
+              @if (loadingDef(); as def) {
+                <ng-container *ngTemplateOutlet="def.templateRef; context: ctx" />
+              } @else {
+                <div class="state-default">
+                  <span class="state-default__spinner" aria-hidden="true"></span>
+                  <span>{{ loadingMessage() }}</span>
+                </div>
+              }
+            } @else {
+              @if (noDataDef(); as def) {
+                <ng-container *ngTemplateOutlet="def.templateRef; context: ctx" />
+              } @else {
+                <div class="state-default">
+                  @if (ctx.error) {
+                    <span class="state-default__title">Couldn't load data</span>
+                    <span class="state-default__text">{{ ctx.error }}</span>
+                    <button type="button" class="state-default__btn" (click)="ctx.reload()">
+                      Retry
+                    </button>
+                  } @else if (ctx.filter) {
+                    <span class="state-default__title">No results for “{{ ctx.filter }}”</span>
+                    <button type="button" class="state-default__btn" (click)="ctx.clearFilter()">
+                      Clear filter
+                    </button>
+                  } @else {
+                    <span class="state-default__title">{{ noDataMessage() }}</span>
+                  }
+                </div>
+              }
+            }
+          </div>
         </div>
       }
     </div>

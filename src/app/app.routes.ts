@@ -50,9 +50,21 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'custom-checkbox',
+        loadComponent: () =>
+          import('./pages/custom-checkbox.page').then(
+            (m) => m.CustomCheckboxPage,
+          ),
+      },
+      {
         path: 'row-heights',
         loadComponent: () =>
           import('./pages/row-heights.page').then((m) => m.RowHeightsPage),
+      },
+      {
+        path: 'loading-states',
+        loadComponent: () =>
+          import('./pages/loading-states.page').then((m) => m.LoadingStatesPage),
       },
     ],
   },

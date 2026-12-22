@@ -162,10 +162,67 @@ export interface VirtualHeaderContext<T = unknown> {
   column: ColumnView<T>;
 }
 
+export type SelectAllState = 'none' | 'some' | 'all';
+
+/** Context for a custom select-all header checkbox (ngx-datatable style). */
+export interface VirtualCheckboxHeaderContext {
+  /** Same as {@link allRowsSelected} */
+  $implicit: boolean;
+  /** Every loaded row is selected — ngx `let-allRowsSelected` */
+  allRowsSelected: boolean;
+  /** Some but not all rows are selected */
+  indeterminate: boolean;
+  state: SelectAllState;
+  selectedCount: number;
+  /**
+   * ngx `selectFn`: `true` selects all loaded rows, `false` clears,
+   * no argument toggles (partial → all).
+   */
+  selectFn: (checked?: boolean) => void;
+}
+
+/** Context for a custom row checkbox (ngx-datatable style). */
+export interface VirtualCheckboxCellContext<T> {
+  /** Same as {@link row} */
+  $implicit: T;
+  row: T;
+  index: number;
+  /** ngx `let-isSelected` */
+  isSelected: boolean;
+  /**
+   * ngx `onCheckboxChangeFn`: toggles the row. Pass the click event to keep
+   * Shift+click range selection (a `change` event carries no modifier keys).
+   */
+  onCheckboxChangeFn: (event?: Event) => void;
+}
+
 export interface VirtualItemContext<T> {
   $implicit: T;
   item: T;
   index: number;
+}
+
+/**
+ * What the table / list body shows:
+ * - loading — no rows yet and a fetch is pending (first page, refetch after filter/sort)
+ * - empty — nothing to show (no matches, empty dataset, or a failed load)
+ * - ready — rows are available
+ */
+export type VirtualViewState = 'loading' | 'empty' | 'ready';
+
+/** Context for custom loading / no-data templates. */
+export interface VirtualStateContext {
+  /** Same as {@link state} */
+  $implicit: Exclude<VirtualViewState, 'ready'>;
+  state: Exclude<VirtualViewState, 'ready'>;
+  /** Active filter text ('' when none) — e.g. "No results for …" */
+  filter: string;
+  /** Last load error, or null */
+  error: string | null;
+  /** Re-run the current query (retry after an error) */
+  reload: () => void;
+  /** Clear the active filter */
+  clearFilter: () => void;
 }
 
 /**

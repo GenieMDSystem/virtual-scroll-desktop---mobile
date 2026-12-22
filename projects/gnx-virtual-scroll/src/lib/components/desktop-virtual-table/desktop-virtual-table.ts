@@ -9,6 +9,7 @@ import {
   ViewChild,
   ViewChildren,
   computed,
+  contentChild,
   contentChildren,
   effect,
   inject,
@@ -26,6 +27,15 @@ import { VirtualDataSource } from '../../data-source/virtual-data-source';
 import { VirtualCellDef } from '../../directives/virtual-cell.directive';
 import { VirtualHeaderDef } from '../../directives/virtual-header.directive';
 import {
+  VirtualCheckboxCellDef,
+  VirtualCheckboxHeaderDef,
+} from '../../directives/virtual-checkbox.directive';
+import {
+  VirtualLoadingDef,
+  VirtualNoDataDef,
+  buildStateContext,
+} from '../../directives/virtual-state.directive';
+import {
   ColumnDef,
   ColumnMode,
   ColumnView,
@@ -35,8 +45,11 @@ import {
   SortPropDir,
   SortType,
   VirtualCellContext,
+  VirtualCheckboxCellContext,
+  VirtualCheckboxHeaderContext,
   VirtualHeaderContext,
   VirtualItemSizeFn,
+  VirtualStateContext,
 } from '../../models/virtual-scroll.models';
 import {
   VariableSizeVirtualScroll,
@@ -151,8 +164,17 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
   /** Optional callback (same payload as {@link sort}). */
   readonly sortChange = input<(event: SortEvent<T>) => void>(() => undefined);
 
+  /** Default loading text when no `gnxVirtualLoading` template is projected. */
+  readonly loadingMessage = input('Loading…');
+  /** Default no-data text when no `gnxVirtualNoData` template is projected. */
+  readonly noDataMessage = input('No data to display');
+
   readonly cellDefs = contentChildren(VirtualCellDef);
   readonly headerDefs = contentChildren(VirtualHeaderDef);
+  readonly checkboxHeaderDef = contentChild(VirtualCheckboxHeaderDef);
+  readonly checkboxCellDef = contentChild(VirtualCheckboxCellDef);
+  readonly loadingDef = contentChild(VirtualLoadingDef);
+  readonly noDataDef = contentChild(VirtualNoDataDef);
 
   @ViewChild('tableFrame') private tableFrame!: ElementRef<HTMLElement>;
   @ViewChild('centerHeader') private centerHeader!: ElementRef<HTMLElement>;
@@ -169,6 +191,8 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
   readonly hoveredRowIndex = signal<number | null>(null);
   /** Client-side sorts when externalSorting=false */
   private readonly internalSorts = signal<SortPropDir[]>([]);
+  /** Center pane horizontal scrollbar height, kept clear of the state layer */
+  readonly hScrollbarPx = signal(0);
 
   private resizeSession: ResizeSession | null = null;
   private frameObserver: ResizeObserver | null = null;
@@ -211,6 +235,14 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
       return items;
     }
     return sortItemsInternal(items, sorts, this.columns());
+  });
+
+  readonly viewState = computed(() => this.dataSource().viewState());
+
+  /** Context for loading / no-data outlets; null while rows are shown. */
+  readonly stateContext = computed((): VirtualStateContext | null => {
+    const state = this.viewState();
+    return state === 'ready' ? null : buildStateContext(this.dataSource(), state);
   });
 
   /** Resolved height per displayed row index (shared by all three panes). */
@@ -509,6 +541,15 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
     this.centerVp?.scrollToIndex(index, behavior);
   }
 
+  /** Sideways wheel over the loading / no-data layer scrolls the header. */
+  onStateWheel(event: WheelEvent): void {
+    const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+    const center = this.centerVp?.elementRef.nativeElement;
+    if (delta && center) {
+      center.scrollLeft += delta;
+    }
+  }
+
   startResize(key: string, event: PointerEvent): void {
     event.preventDefault();
     event.stopPropagation();
@@ -590,27 +631,65 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
 
   onHeaderCheckboxClick(event: Event): void {
     event.stopPropagation();
-    if (!this.showHeaderSelectAll()) {
-      return;
-    }
-    const sel = this.selection();
-    if (!sel) {
-      return;
-    }
-    sel.toggleSelectAll(this.displayItems());
+    this.selectAllRows();
   }
 
-  onRowCheckboxClick(row: T, index: number, event: MouseEvent): void {
-    event.stopPropagation();
+  /** `true` selects all, `false` clears, no argument toggles. */
+  selectAllRows(checked?: boolean): void {
+    const sel = this.selection();
+    if (!sel || !this.showHeaderSelectAll()) {
+      return;
+    }
+    const items = this.displayItems();
+    if (checked === undefined) {
+      sel.toggleSelectAll(items);
+    } else if (checked) {
+      sel.selectAll(items);
+    } else {
+      sel.clear();
+    }
+  }
+
+  onRowCheckboxClick(row: T, index: number, event?: Event): void {
+    event?.stopPropagation();
     const sel = this.selection();
     if (!sel) {
       return;
     }
+    const keys = event as Partial<MouseEvent> | undefined;
     sel.handleCheckboxClick(row, this.displayItems(), index, {
-      shiftKey: event.shiftKey,
-      metaOrCtrl: event.metaKey || event.ctrlKey,
+      shiftKey: !!keys?.shiftKey,
+      metaOrCtrl: !!(keys?.metaKey || keys?.ctrlKey),
     }, this.resolvedSelectionType());
   }
+
+  /** Context for {@link VirtualCheckboxHeaderDef} outlets. */
+  checkboxHeaderContext(): VirtualCheckboxHeaderContext {
+    const state = this.headerSelectState();
+    return {
+      $implicit: state === 'all',
+      allRowsSelected: state === 'all',
+      indeterminate: state === 'some',
+      state,
+      selectedCount: this.selection()?.count() ?? 0,
+      selectFn: this.selectAllFn,
+    };
+  }
+
+  /** Context for {@link VirtualCheckboxCellDef} outlets. */
+  checkboxCellContext(row: T, index: number): VirtualCheckboxCellContext<T> {
+    return {
+      $implicit: row,
+      row,
+      index,
+      isSelected: this.isSelected(row),
+      onCheckboxChangeFn: (event?: Event) =>
+        this.onRowCheckboxClick(row, index, event),
+    };
+  }
+
+  private readonly selectAllFn = (checked?: boolean): void =>
+    this.selectAllRows(checked);
 
   onRowClick(row: T, index: number, event: MouseEvent): void {
     const sel = this.selection();
@@ -619,7 +698,7 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
     }
     if (
       (event.target as HTMLElement).closest(
-        'button, a, input, .sort-btn, .col-resizer, .row-check',
+        'button, a, input, .sort-btn, .col-resizer, .row-check, .check-slot',
       )
     ) {
       return;
@@ -726,6 +805,7 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
    */
   private syncFrozenPaneInsets(center: HTMLElement): void {
     const inset = Math.max(0, center.offsetHeight - center.clientHeight);
+    this.hScrollbarPx.set(inset);
     const margin = inset ? `${inset}px` : '';
     for (const pane of this.viewports ?? []) {
       const el = pane.elementRef.nativeElement;

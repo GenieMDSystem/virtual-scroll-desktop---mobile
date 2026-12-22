@@ -4,12 +4,16 @@
   min-height: 0;
 }
 
+/* Phone-width column, also when Mobile view is forced on a wide screen */
 .patient-mobile {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
   gap: 0.7rem;
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
 }
 
 .patient-mobile__list {
@@ -52,6 +56,29 @@
     background: var(--surface);
     color: var(--text);
   }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.toolbar__meta {
+  flex: 1;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.patient-card--selected {
+  border-color: #6f9cc8;
+  background: #f1f6fb;
+}
+
+.patient-card__check {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.15rem 0 0;
+  flex-shrink: 0;
 }
 
 .patient-card {
@@ -79,6 +106,7 @@
   flex-direction: column;
   gap: 0.15rem;
   min-width: 0;
+  flex: 1;
 }
 
 .patient-card__name {
@@ -113,6 +141,7 @@
 }
 
 .patient-card__note {
+  flex-shrink: 0;
   margin: 0;
   padding: 0.375rem 0.5rem;
   border-radius: 6px;

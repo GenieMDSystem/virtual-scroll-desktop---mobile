@@ -31,6 +31,56 @@
   gap: 0;
 }
 
+.mobile-shell__top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.mobile-sort {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mobile-sort__field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+
+  select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.mobile-sort__field select,
+.mobile-sort__dir {
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: inherit;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+}
+
+.mobile-sort__dir {
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
 .mobile-shell__meta {
   display: flex;
   align-items: flex-start;
@@ -70,6 +120,68 @@
 .list-viewport--fit {
   flex: 0 0 auto;
   /* height set inline from fit calc */
+}
+
+/* Viewport stays mounted (range stream), but takes no space while a state shows */
+.list-viewport--state {
+  flex: 0 0 0;
+  height: 0;
+}
+
+.list-state {
+  flex: 1 1 auto;
+  min-height: var(--gnx-state-min-height, 220px);
+  display: flex;
+  flex-direction: column;
+}
+
+.state-default {
+  margin: auto;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+
+  &__title {
+    font-weight: 650;
+    color: var(--text);
+  }
+
+  &__text {
+    font-size: 0.8125rem;
+  }
+
+  &__btn {
+    appearance: none;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--border, #d0d7de);
+    border-radius: 6px;
+    background: var(--surface, #fff);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  &__spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    border: 3px solid #d6e2ee;
+    border-top-color: #1f4d7a;
+    animation: gnx-spin 0.8s linear infinite;
+  }
+}
+
+@keyframes gnx-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .item-slot {

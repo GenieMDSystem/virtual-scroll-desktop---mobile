@@ -2,41 +2,72 @@
   class="mobile-shell"
   #shell
   [class.mobile-shell--fit]="fitToContent()"
-  [class.mobile-shell--no-meta]="!showMeta()"
+  [class.mobile-shell--no-meta]="!hasTopBlock()"
 >
-  @if (showMeta()) {
-    <header class="mobile-shell__meta" #meta>
-      <div>
-        <h2>{{ title() }}</h2>
-        <p>
-          {{ dataSource().totalCount() | number }} total ·
-          loaded {{ dataSource().loadedCount() | number }} ·
-          item {{ itemSizeLabel() }} ·
-          {{ dataSource().strategy }}
-          @if (fitToContent()) {
-            · fit
+  @if (hasTopBlock()) {
+    <div class="mobile-shell__top" #meta>
+      @if (showMeta()) {
+        <header class="mobile-shell__meta">
+          <div>
+            <h2>{{ title() }}</h2>
+            <p>
+              {{ dataSource().totalCount() | number }} total ·
+              loaded {{ dataSource().loadedCount() | number }} ·
+              item {{ itemSizeLabel() }} ·
+              {{ dataSource().strategy }}
+              @if (fitToContent()) {
+                · fit
+              }
+            </p>
+          </div>
+          @if (dataSource().loading()) {
+            <span class="pill">Loading…</span>
           }
-        </p>
-      </div>
-      @if (dataSource().loading()) {
-        <span class="pill">Loading…</span>
+        </header>
       }
-    </header>
+
+      @if (showSortControls()) {
+        <div class="mobile-sort" role="group" aria-label="Sort">
+          <label class="mobile-sort__field">
+            <span>Sort by</span>
+            <select (change)="onSortSelect($any($event.target).value)">
+              <option value="" [selected]="!primarySort()">None</option>
+              @for (col of sortableColumns(); track col.key) {
+                <option [value]="col.key" [selected]="primarySort()?.prop === col.key">
+                  {{ col.header }}
+                </option>
+              }
+            </select>
+          </label>
+          <button
+            type="button"
+            class="mobile-sort__dir"
+            [disabled]="!primarySort()"
+            [attr.aria-label]="isDescending() ? 'Sort ascending' : 'Sort descending'"
+            (click)="toggleSortDirection()"
+          >
+            {{ isDescending() ? 'Desc ↓' : 'Asc ↑' }}
+          </button>
+        </div>
+      }
+    </div>
   }
 
   <cdk-virtual-scroll-viewport
     class="list-viewport"
     [class.list-viewport--fit]="fitToContent() && isFitted()"
+    [class.list-viewport--state]="stateContext()"
     [style.height.px]="fitToContent() ? viewportHeightPx() : null"
     [gnxItemSizes]="itemSizes()"
     [gnxMinBufferPx]="bufferBasePx() * 4"
     [gnxMaxBufferPx]="bufferBasePx() * 8"
     role="list"
     [attr.aria-label]="ariaLabel()"
+    [attr.aria-busy]="viewState() === 'loading'"
   >
     <div
       class="item-slot"
-      *cdkVirtualFor="let row of dataSource().items(); trackBy: dataSource().trackByIndex; let i = index"
+      *cdkVirtualFor="let row of displayItems(); trackBy: dataSource().trackByIndex; let i = index"
       [style.height.px]="itemSizes()[i]"
     >
       @if (row; as item) {
@@ -51,4 +82,46 @@
       }
     </div>
   </cdk-virtual-scroll-viewport>
+
+  @if (stateContext(); as ctx) {
+    <div
+      class="list-state"
+      [class.list-state--loading]="ctx.state === 'loading'"
+      [class.list-state--empty]="ctx.state === 'empty'"
+      role="status"
+      aria-live="polite"
+    >
+      @if (ctx.state === 'loading') {
+        @if (loadingDef(); as def) {
+          <ng-container *ngTemplateOutlet="def.templateRef; context: ctx" />
+        } @else {
+          <div class="state-default">
+            <span class="state-default__spinner" aria-hidden="true"></span>
+            <span>{{ loadingMessage() }}</span>
+          </div>
+        }
+      } @else {
+        @if (noDataDef(); as def) {
+          <ng-container *ngTemplateOutlet="def.templateRef; context: ctx" />
+        } @else {
+          <div class="state-default">
+            @if (ctx.error) {
+              <span class="state-default__title">Couldn't load data</span>
+              <span class="state-default__text">{{ ctx.error }}</span>
+              <button type="button" class="state-default__btn" (click)="ctx.reload()">
+                Retry
+              </button>
+            } @else if (ctx.filter) {
+              <span class="state-default__title">No results for “{{ ctx.filter }}”</span>
+              <button type="button" class="state-default__btn" (click)="ctx.clearFilter()">
+                Clear filter
+              </button>
+            } @else {
+              <span class="state-default__title">{{ noDataMessage() }}</span>
+            }
+          </div>
+        }
+      }
+    </div>
+  }
 </div>

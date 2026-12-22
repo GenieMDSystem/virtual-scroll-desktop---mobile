@@ -130,3 +130,15 @@
   display: flex;
   flex-direction: column;
 }
+
+@media (max-width: 860px) {
+  .page {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .page__body {
+    flex: none;
+    height: 75dvh;
+  }
+}

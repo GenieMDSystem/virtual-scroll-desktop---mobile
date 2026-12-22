@@ -9,45 +9,7 @@
   </header>
 
   <div class="page__toolbar">
-    <span class="page__label">View</span>
-    <div class="page__group" role="group" aria-label="View">
-      <button
-        type="button"
-        class="page__btn"
-        [class.page__btn--active]="view() === 'cards'"
-        (click)="view.set('cards')"
-      >
-        Mobile cards
-      </button>
-      <button
-        type="button"
-        class="page__btn"
-        [class.page__btn--active]="view() === 'table'"
-        (click)="view.set('table')"
-      >
-        Desktop table
-      </button>
-    </div>
-
-    <span class="page__label">Data</span>
-    <div class="page__group" role="group" aria-label="Data source">
-      <button
-        type="button"
-        class="page__btn"
-        [class.page__btn--active]="data() === 'memory'"
-        (click)="setData('memory')"
-      >
-        In-memory
-      </button>
-      <button
-        type="button"
-        class="page__btn"
-        [class.page__btn--active]="data() === 'feed'"
-        (click)="setData('feed')"
-      >
-        Infinite feed
-      </button>
-    </div>
+    <app-demo-controls />
 
     <span class="page__label">Heights</span>
     <div class="page__group" role="group" aria-label="Height mode">

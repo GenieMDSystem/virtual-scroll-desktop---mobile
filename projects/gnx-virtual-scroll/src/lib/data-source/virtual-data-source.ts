@@ -11,6 +11,7 @@ import {
   VirtualDataSourceConfig,
   VirtualFetchFn,
   VirtualFilterFn,
+  VirtualViewState,
 } from '../models/virtual-scroll.models';
 import { normalizeSortDir, normalizeSorts } from '../utils/sort';
 
@@ -46,6 +47,11 @@ export class VirtualDataSource<T> {
   private nextCursor: string | null = null;
   private appendOffset = 0;
   private initialized = false;
+  /**
+   * Bumped whenever the query or dataset is replaced, so page responses that
+   * were requested before the change are dropped instead of appended.
+   */
+  private generation = 0;
 
   private readonly _items = signal<(T | null)[]>([]);
   private readonly _totalCount = signal(0);
@@ -80,6 +86,19 @@ export class VirtualDataSource<T> {
     } satisfies SortState;
   });
   readonly filter = this._filter.asReadonly();
+  /**
+   * Body state for loading / no-data templates. `loading` covers the gap
+   * before the first request starts (hasMore with nothing in flight yet).
+   */
+  readonly viewState = computed((): VirtualViewState => {
+    if (this._items().length > 0) {
+      return 'ready';
+    }
+    if (this._error()) {
+      return 'empty';
+    }
+    return this._loading() || this._hasMore() ? 'loading' : 'empty';
+  });
   readonly cacheStats = computed(() => {
     this._cacheTick();
     return this.cache.stats();
@@ -164,6 +183,7 @@ export class VirtualDataSource<T> {
    * Use when the API already returned everything and you don't need lazy fetch.
    */
   setData(data: T[]): void {
+    this.generation++;
     this.rawData = data.slice();
     this._strategy = 'static';
     this.cache.clear();
@@ -227,6 +247,7 @@ export class VirtualDataSource<T> {
         ? `cursor:${this.queryKey()}:${this.nextCursor ?? 'start'}`
         : `infinite:${this.queryKey()}:${this.appendOffset}`;
 
+    const generation = this.generation;
     await this.runInflight(cacheKey, async () => {
       this._loading.set(true);
       this._error.set(null);
@@ -255,6 +276,9 @@ export class VirtualDataSource<T> {
               }
             : await resolvePage(this.fetchPage!(request));
 
+        if (generation !== this.generation) {
+          return;
+        }
         if (cached == null) {
           this.cache.set(cacheKey, page.items);
           this.bumpCache();
@@ -273,9 +297,13 @@ export class VirtualDataSource<T> {
           this._totalCount.set(this.appendOffset);
         }
       } catch (err) {
-        this._error.set(err instanceof Error ? err.message : 'Failed to load data');
+        if (generation === this.generation) {
+          this._error.set(err instanceof Error ? err.message : 'Failed to load data');
+        }
       } finally {
-        this._loading.set(false);
+        if (generation === this.generation) {
+          this._loading.set(false);
+        }
       }
     });
   }
@@ -300,6 +328,7 @@ export class VirtualDataSource<T> {
   }
 
   reset(strategy?: PaginationStrategy): void {
+    this.generation++;
     if (strategy) {
       this._strategy = strategy;
     }
@@ -343,6 +372,11 @@ export class VirtualDataSource<T> {
 
     this.bumpCache();
     void this.init();
+  }
+
+  /** Re-run the current query (keeps strategy, filter and sorts). */
+  reload(): void {
+    this.reset();
   }
 
   setFilter(query: string): void {
@@ -406,6 +440,7 @@ export class VirtualDataSource<T> {
       return;
     }
 
+    this.generation++;
     this.initialized = false;
     this.cache.clear();
     this.inflight.clear();
@@ -533,6 +568,7 @@ export class VirtualDataSource<T> {
       return;
     }
 
+    const generation = this.generation;
     await this.runInflight(cacheKey, async () => {
       const raced = this.cache.get(cacheKey);
       if (raced) {
@@ -551,6 +587,9 @@ export class VirtualDataSource<T> {
             ...this.queryParams(),
           }),
         );
+        if (generation !== this.generation) {
+          return;
+        }
         this.cache.set(cacheKey, page.items);
         this.bumpCache();
 
@@ -571,9 +610,13 @@ export class VirtualDataSource<T> {
         this._hasMore.set(page.hasMore);
         this._loadedCount.update((n) => Math.max(n, offset + page.items.length));
       } catch (err) {
-        this._error.set(err instanceof Error ? err.message : 'Failed to load data');
+        if (generation === this.generation) {
+          this._error.set(err instanceof Error ? err.message : 'Failed to load data');
+        }
       } finally {
-        this._loading.set(false);
+        if (generation === this.generation) {
+          this._loading.set(false);
+        }
       }
     });
   }
@@ -598,7 +641,11 @@ export class VirtualDataSource<T> {
     if (existing) {
       return existing;
     }
-    const task = work().finally(() => this.inflight.delete(key));
+    const task: Promise<void> = work().finally(() => {
+      if (this.inflight.get(key) === task) {
+        this.inflight.delete(key);
+      }
+    });
     this.inflight.set(key, task);
     return task;
   }

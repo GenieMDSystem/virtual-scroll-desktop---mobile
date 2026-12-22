@@ -1,20 +1,24 @@
 <div class="viewport">
-  <div class="viewport__badge" [attr.data-mode]="mode()">
-    @switch (mode()) {
-      @case ('desktop') {
-        <span>≥1024px · Desktop table</span>
-      }
-      @case ('tablet') {
-        <span>768–1023px · Tablet adaptive (table)</span>
-      }
-      @default {
-        <span>&lt;768px · Mobile cards</span>
+  <div class="viewport__badge" [attr.data-mode]="settings.isMobile() ? 'mobile' : mode()">
+    @if (settings.viewChoice() !== 'auto') {
+      <span>View forced · {{ settings.isMobile() ? 'Mobile cards' : 'Desktop table' }}</span>
+    } @else {
+      @switch (mode()) {
+        @case ('desktop') {
+          <span>≥1024px · Desktop table</span>
+        }
+        @case ('tablet') {
+          <span>768–1023px · Tablet adaptive (table)</span>
+        }
+        @default {
+          <span>&lt;768px · Mobile cards</span>
+        }
       }
     }
   </div>
 
   <div class="viewport__body">
-    @if (mode() === 'mobile') {
+    @if (settings.isMobile()) {
       <app-patient-mobile-list />
     } @else {
       <app-patient-desktop-table />

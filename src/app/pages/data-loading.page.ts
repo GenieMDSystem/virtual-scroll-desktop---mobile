@@ -4,24 +4,32 @@ import { PaginationStrategy } from 'gnx-virtual-scroll';
 import { PatientDesktopTableComponent } from '../demo/patient/patient-desktop-table';
 import { PatientMobileListComponent } from '../demo/patient/patient-mobile-list';
 import { PatientVirtualDataSource } from '../demo/patient/patient.data-source';
-import { injectViewportMode } from '../features/viewport/viewport-mode';
+import { DemoControlsComponent } from '../features/demo-settings/demo-controls';
+import { DemoSettings } from '../features/demo-settings/demo-settings';
 
 @Component({
   selector: 'app-data-loading-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PatientDesktopTableComponent, PatientMobileListComponent, DecimalPipe],
+  imports: [
+    DemoControlsComponent,
+    PatientDesktopTableComponent,
+    PatientMobileListComponent,
+    DecimalPipe,
+  ],
   template: `
     <div class="page">
       <header class="page__header">
         <h2>Data loading</h2>
         <p class="page__lead">
           Choose how rows are fetched: infinite append, offset pages, cursor pages, or a full
-          in-memory static array (still virtualized in the DOM). Below 768px the same source
-          feeds the mobile card list, including taller cards for follow-up patients.
+          in-memory static array (still virtualized in the DOM). The same source feeds the
+          mobile card list (View → Mobile), including taller cards for follow-up patients.
         </p>
       </header>
 
       <div class="page__toolbar">
+        <app-demo-controls [showData]="false" />
+
         <span class="page__label">Strategy</span>
         <div class="page__group" role="group" aria-label="Pagination strategy">
           @for (s of strategies; track s) {
@@ -71,7 +79,7 @@ import { injectViewportMode } from '../features/viewport/viewport-mode';
       </div>
 
       <div class="page__body">
-        @if (viewport() === 'mobile') {
+        @if (settings.isMobile()) {
           <app-patient-mobile-list title="Data loading" />
         } @else {
           <app-patient-desktop-table title="Data loading" [checkboxSelection]="false" />
@@ -83,7 +91,7 @@ import { injectViewportMode } from '../features/viewport/viewport-mode';
 })
 export class DataLoadingPage {
   readonly dataSource = inject(PatientVirtualDataSource);
-  readonly viewport = injectViewportMode();
+  readonly settings = inject(DemoSettings);
   readonly strategies: PaginationStrategy[] = [
     'infinite',
     'offset',

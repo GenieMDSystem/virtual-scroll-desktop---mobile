@@ -1,0 +1,246 @@
+<div class="page">
+  <header class="page__header">
+    <h2>Loading &amp; no data</h2>
+    <p class="page__lead">
+      Project any design for the empty body with <code>gnxVirtualLoading</code> and
+      <code>gnxVirtualNoData</code> — on the desktop table and the mobile list. On desktop the
+      column header always stays visible. Templates get <code>let-filter</code>,
+      <code>let-error</code>, <code>let-reload</code> and <code>let-clearFilter</code>; leave one
+      out to keep the built-in state.
+    </p>
+  </header>
+
+  <div class="page__toolbar">
+    <app-demo-controls [showData]="false" />
+
+    <span class="page__label">API result</span>
+    <div class="page__group" role="group" aria-label="API result">
+      @for (s of scenarios; track s.id) {
+        <button
+          type="button"
+          class="page__btn"
+          [class.page__btn--active]="scenario() === s.id"
+          (click)="setScenario(s.id)"
+        >
+          {{ s.label }}
+        </button>
+      }
+    </div>
+
+    <span class="page__label">Design</span>
+    <div class="page__group" role="group" aria-label="Design">
+      @for (d of designs; track d) {
+        <button
+          type="button"
+          class="page__btn"
+          [class.page__btn--active]="design() === d"
+          (click)="design.set(d)"
+        >
+          {{ d }}
+        </button>
+      }
+    </div>
+
+    <label class="page__select">
+      <span>Delay</span>
+      <select (change)="delayMs.set(+$any($event.target).value)">
+        @for (ms of delays; track ms) {
+          <option [value]="ms" [selected]="delayMs() === ms">{{ ms }} ms</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  <div class="page__toolbar">
+    <input
+      #query
+      type="search"
+      class="states-demo__search"
+      aria-label="Filter patients"
+      placeholder="Filter — try “zzz” for no results"
+      [value]="source.filter()"
+      (keyup.enter)="source.setFilter(query.value)"
+    />
+    <button type="button" class="page__btn" (click)="source.setFilter(query.value)">Apply</button>
+    <button
+      type="button"
+      class="page__btn"
+      (click)="query.value = ''; source.setFilter('')"
+    >
+      Clear
+    </button>
+    <button type="button" class="page__btn" (click)="source.reload()">Reload</button>
+    <span class="page__meta">
+      Body state: <strong>{{ source.viewState() }}</strong>
+      @if (source.error(); as err) {
+        · error “{{ err }}”
+      }
+    </span>
+  </div>
+
+  <div class="page__body">
+    @if (settings.isMobile()) {
+      <div class="states-demo__mobile">
+        <gnx-mobile-virtual-list
+          [dataSource]="source"
+          [itemSize]="104"
+          [sortColumns]="columns"
+          (sort)="onSort($event)"
+          title="Patients"
+          ariaLabel="Patient cards"
+          loadingMessage="Loading patients…"
+          noDataMessage="No patients to show"
+        >
+          <ng-template gnxVirtualItem let-patient>
+            <article class="mini-card" role="listitem">
+              <div class="mini-card__top">
+                <span class="mini-card__name">{{ patient.patientName }}</span>
+                <span class="status" [attr.data-status]="patient.status">{{ patient.status }}</span>
+              </div>
+              <span class="mini-card__meta">
+                {{ patient.id }} · {{ patient.department }} · room {{ patient.room }}
+              </span>
+            </article>
+          </ng-template>
+
+          @if (design() === 'custom') {
+            <ng-template gnxVirtualLoading>
+              <div class="skeleton-cards" aria-label="Loading patients">
+                @for (i of skeletonCards; track i) {
+                  <div class="skeleton-card">
+                    <span class="shimmer shimmer--title"></span>
+                    <span class="shimmer shimmer--line"></span>
+                    <span class="shimmer shimmer--short"></span>
+                  </div>
+                }
+                <span class="skeleton-caption">Fetching patients…</span>
+              </div>
+            </ng-template>
+
+            <ng-template
+              gnxVirtualNoData
+              let-filter="filter"
+              let-error="error"
+              let-reload="reload"
+              let-clearFilter="clearFilter"
+            >
+              <ng-container
+                *ngTemplateOutlet="
+                  noDataDesign;
+                  context: { filter, error, reload, clearFilter, compact: true }
+                "
+              />
+            </ng-template>
+          }
+        </gnx-mobile-virtual-list>
+      </div>
+    } @else {
+      <gnx-desktop-virtual-table
+        class="states-demo__table"
+        [dataSource]="source"
+        [columns]="columns"
+        [columnMode]="ColumnMode.force"
+        [selection]="selection"
+        [showDebugInfo]="false"
+        (sort)="onSort($event)"
+        title="Patients"
+        ariaLabel="Patient table"
+        loadingMessage="Loading patients…"
+        noDataMessage="No patients to show"
+      >
+        <ng-template gnxVirtualCell column="createdDate" let-row>
+          {{ row.createdDate | date: 'mediumDate' }}
+        </ng-template>
+
+        <ng-template gnxVirtualCell column="status" let-row>
+          <span class="status" [attr.data-status]="row.status">{{ row.status }}</span>
+        </ng-template>
+
+        @if (design() === 'custom') {
+          <ng-template gnxVirtualLoading>
+            <div class="skeleton-table" aria-label="Loading patients">
+              <span class="progress-bar" aria-hidden="true"></span>
+              @for (i of skeletonRows; track i) {
+                <div class="skeleton-table__row">
+                  <span class="shimmer" style="width: 7%"></span>
+                  <span class="shimmer" [style.width.%]="14 + (i % 3) * 4"></span>
+                  <span class="shimmer" style="width: 10%"></span>
+                  <span class="shimmer" [style.width.%]="12 + (i % 2) * 6"></span>
+                  <span class="shimmer" style="width: 6%"></span>
+                  <span class="shimmer" [style.width.%]="16 - (i % 3) * 3"></span>
+                  <span class="shimmer shimmer--pill"></span>
+                </div>
+              }
+            </div>
+          </ng-template>
+
+          <ng-template
+            gnxVirtualNoData
+            let-filter="filter"
+            let-error="error"
+            let-reload="reload"
+            let-clearFilter="clearFilter"
+          >
+            <ng-container
+              *ngTemplateOutlet="
+                noDataDesign;
+                context: { filter, error, reload, clearFilter, compact: false }
+              "
+            />
+          </ng-template>
+        }
+      </gnx-desktop-virtual-table>
+    }
+  </div>
+</div>
+
+<!-- One no-data design shared by the table and the card list -->
+<ng-template
+  #noDataDesign
+  let-filter="filter"
+  let-error="error"
+  let-reload="reload"
+  let-clearFilter="clearFilter"
+  let-compact="compact"
+>
+  <div
+    class="empty-state"
+    [class.empty-state--compact]="compact"
+    [class.empty-state--error]="error"
+  >
+    <span class="empty-state__icon" aria-hidden="true">
+      @if (error) {
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v5.5M12 16.2v.3" />
+        </svg>
+      } @else if (filter) {
+        <svg viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6" />
+          <path d="M15 15l5 5M8.5 10.5h4" />
+        </svg>
+      } @else {
+        <svg viewBox="0 0 24 24">
+          <path d="M3.5 13.5 6 5h12l2.5 8.5V19H3.5z" />
+          <path d="M3.5 13.5H9a3 3 0 0 0 6 0h5.5" />
+        </svg>
+      }
+    </span>
+
+    @if (error) {
+      <h3 class="empty-state__title">Something went wrong</h3>
+      <p class="empty-state__text">{{ error }} Your filters are kept — try again.</p>
+      <button type="button" class="empty-state__btn empty-state__btn--primary" (click)="reload()">
+        Try again
+      </button>
+    } @else if (filter) {
+      <h3 class="empty-state__title">No patients match “{{ filter }}”</h3>
+      <p class="empty-state__text">Check the spelling or search by ID, name or department.</p>
+      <button type="button" class="empty-state__btn" (click)="clearFilter()">Clear filter</button>
+    } @else {
+      <h3 class="empty-state__title">No patients yet</h3>
+      <p class="empty-state__text">New admissions will show up here as soon as they arrive.</p>
+      <button type="button" class="empty-state__btn" (click)="reload()">Refresh</button>
+    }
+  </div>
+</ng-template>

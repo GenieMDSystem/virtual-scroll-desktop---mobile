@@ -5,7 +5,15 @@ export { DesktopVirtualTableComponent } from './components/desktop-virtual-table
 export { MobileVirtualListComponent } from './components/mobile-virtual-list/mobile-virtual-list';
 export { VirtualCellDef } from './directives/virtual-cell.directive';
 export { VirtualHeaderDef } from './directives/virtual-header.directive';
+export {
+  VirtualCheckboxCellDef,
+  VirtualCheckboxHeaderDef,
+} from './directives/virtual-checkbox.directive';
 export { VirtualItemDef } from './directives/virtual-item.directive';
+export {
+  VirtualLoadingDef,
+  VirtualNoDataDef,
+} from './directives/virtual-state.directive';
 export { VariableSizeVirtualScrollStrategy } from './scrolling/variable-size-virtual-scroll-strategy';
 export {
   VariableSizeVirtualScroll,
@@ -39,14 +47,19 @@ export type {
   PageResult,
   PaginationStrategy,
   RowId,
+  SelectAllState,
   SortEvent,
   SortPropDir,
   SortState,
   VirtualCellContext,
+  VirtualCheckboxCellContext,
+  VirtualCheckboxHeaderContext,
   VirtualDataSourceConfig,
   VirtualFetchFn,
   VirtualFilterFn,
   VirtualHeaderContext,
   VirtualItemContext,
   VirtualItemSizeFn,
+  VirtualStateContext,
+  VirtualViewState,
 } from './models/virtual-scroll.models';

@@ -11,6 +11,7 @@ import {
   NgZone,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -21,12 +22,30 @@ import {
 } from '@angular/cdk/scrolling';
 import { VirtualDataSource } from '../../data-source/virtual-data-source';
 import { VirtualItemDef } from '../../directives/virtual-item.directive';
-import { VirtualItemSizeFn } from '../../models/virtual-scroll.models';
+import {
+  VirtualLoadingDef,
+  VirtualNoDataDef,
+  buildStateContext,
+} from '../../directives/virtual-state.directive';
+import {
+  ColumnDef,
+  SortDirection,
+  SortEvent,
+  SortPropDir,
+  VirtualItemSizeFn,
+  VirtualStateContext,
+} from '../../models/virtual-scroll.models';
 import {
   VariableSizeVirtualScroll,
   resolveItemSizes,
   totalItemSize,
 } from '../../scrolling/variable-size-virtual-scroll.directive';
+import {
+  buildSortEvent,
+  dirForProp,
+  normalizeSortDir,
+  sortItemsInternal,
+} from '../../utils/sort';
 
 const DEFAULT_ITEM_SIZE = 156;
 
@@ -68,7 +87,33 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
   /** Hide the built-in title/meta header (for embedding in host cards). */
   readonly showMeta = input(true);
 
+  /**
+   * Columns available for sorting (same shape as the desktop table's columns).
+   * `sortable` columns appear in the sort bar; `valueAccessor` is used for
+   * internal sorting.
+   */
+  readonly sortColumns = input<ColumnDef<T>[]>([]);
+  /** Show the built-in "Sort by" bar when there are sortable columns. */
+  readonly showSortBar = input(true);
+  /**
+   * Same as the desktop table:
+   * - `false` (internal): sort the loaded items in the list
+   * - `true` (external): host/API sorts from {@link sort} / {@link sortChange}
+   */
+  readonly externalSorting = input(true);
+  /** Fired on every sort change (internal and external). */
+  readonly sort = output<SortEvent<T>>();
+  /** Optional callback (same payload as {@link sort}). */
+  readonly sortChange = input<(event: SortEvent<T>) => void>(() => undefined);
+
+  /** Default loading text when no `gnxVirtualLoading` template is projected. */
+  readonly loadingMessage = input('Loading…');
+  /** Default no-data text when no `gnxVirtualNoData` template is projected. */
+  readonly noDataMessage = input('No data to display');
+
   readonly itemDef = contentChild.required(VirtualItemDef);
+  readonly loadingDef = contentChild(VirtualLoadingDef);
+  readonly noDataDef = contentChild(VirtualNoDataDef);
 
   @ViewChild(CdkVirtualScrollViewport)
   private viewport!: CdkVirtualScrollViewport;
@@ -82,11 +127,53 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
   /** True when content is shorter than parent (no empty fill) */
   readonly isFitted = signal(false);
 
-  readonly itemCount = computed(() => this.dataSource().items().length);
+  /** Client-side sorts when externalSorting=false */
+  private readonly internalSorts = signal<SortPropDir[]>([]);
 
-  /** Resolved height per item index. */
+  readonly sortableColumns = computed(() =>
+    this.sortColumns().filter((c) => c.sortable),
+  );
+
+  readonly showSortControls = computed(
+    () => this.showSortBar() && this.sortableColumns().length > 0,
+  );
+
+  readonly activeSorts = computed(() =>
+    this.externalSorting()
+      ? this.dataSource().sorts()
+      : this.internalSorts(),
+  );
+
+  readonly primarySort = computed(
+    (): SortPropDir | null => this.activeSorts()[0] ?? null,
+  );
+
+  /** Items bound to CDK — internally sorted when externalSorting=false */
+  readonly displayItems = computed(() => {
+    const items = this.dataSource().items();
+    if (this.externalSorting()) {
+      return items;
+    }
+    const sorts = this.internalSorts();
+    if (!sorts.length) {
+      return items;
+    }
+    return sortItemsInternal(items, sorts, this.sortColumns());
+  });
+
+  readonly itemCount = computed(() => this.displayItems().length);
+
+  readonly viewState = computed(() => this.dataSource().viewState());
+
+  /** Context for loading / no-data outlets; null while items are shown. */
+  readonly stateContext = computed((): VirtualStateContext | null => {
+    const state = this.viewState();
+    return state === 'ready' ? null : buildStateContext(this.dataSource(), state);
+  });
+
+  /** Resolved height per displayed item index. */
   readonly itemSizes = computed(() =>
-    resolveItemSizes(this.dataSource().items(), this.itemSize()),
+    resolveItemSizes(this.displayItems(), this.itemSize()),
   );
 
   readonly contentHeightPx = computed(() => totalItemSize(this.itemSizes()));
@@ -110,24 +197,34 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     void this.dataSource().init();
   });
 
+  /** Drop client sorts when switching to external mode */
+  private readonly sortingModeEffect = effect(() => {
+    if (this.externalSorting()) {
+      this.internalSorts.set([]);
+    }
+  });
+
+  /** Meta header and/or sort bar above the viewport. */
+  readonly hasTopBlock = computed(() => this.showMeta() || this.showSortControls());
+
   private readonly fitEffect = effect(() => {
     void this.fitToContent();
     void this.contentHeightPx();
     void this.itemCount();
     void this.availablePx();
-    void this.showMeta();
+    void this.hasTopBlock();
     queueMicrotask(() => this.applyFitHeight());
   });
 
   private metaBlockPx(): number {
-    if (!this.showMeta()) {
+    if (!this.hasTopBlock()) {
       return 0;
     }
     return this.metaRef?.nativeElement.offsetHeight ?? 0;
   }
 
   private shellGapPx(): number {
-    return this.showMeta() ? 12 : 0;
+    return this.hasTopBlock() ? 12 : 0;
   }
 
   private applyFitHeight(): void {
@@ -146,8 +243,12 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     const chrome = meta + gap;
 
     if (available <= 0) {
-      // Parent not measured yet — size to content so we don't paint a huge empty viewport
-      this.viewportHeightPx.set(content);
+      // Parent not measured yet (or has no height) — size to content so we
+      // don't paint a huge empty viewport, but never taller than the window,
+      // otherwise every row would render.
+      const windowPx =
+        this.hostEl.nativeElement.ownerDocument.defaultView?.innerHeight ?? 600;
+      this.viewportHeightPx.set(Math.min(content, windowPx));
       this.hostHeightStyle.set('auto');
       this.isFitted.set(true);
       queueMicrotask(() => this.viewport?.checkViewportSize());
@@ -175,6 +276,60 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
   /** Scroll so the item at `index` is at the top of the viewport. */
   scrollToIndex(index: number, behavior: ScrollBehavior = 'auto'): void {
     this.viewport?.scrollToIndex(index, behavior);
+  }
+
+  /**
+   * Sort by one column, or clear sorting with `null`.
+   * Internal mode sorts the loaded items; both modes emit {@link sort}.
+   */
+  sortBy(
+    prop: string | null,
+    dir: SortDirection | `${SortDirection}` = SortDirection.asc,
+  ): void {
+    const current = this.activeSorts();
+    const key = prop ?? current[0]?.prop;
+    if (!key) {
+      return;
+    }
+    const sorts: SortPropDir[] = prop
+      ? [{ prop, dir: normalizeSortDir(dir) }]
+      : [];
+    const prevValue = dirForProp(current, key) ?? undefined;
+    const newValue = prop ? normalizeSortDir(dir) : undefined;
+    if (current.length === sorts.length && prevValue === newValue) {
+      return;
+    }
+
+    const column =
+      this.sortColumns().find((c) => c.key === key) ??
+      ({ key, header: key, width: 0 } satisfies ColumnDef<T>);
+    const event = buildSortEvent(column, prevValue, newValue, sorts);
+
+    if (!this.externalSorting()) {
+      this.internalSorts.set(sorts);
+    }
+    this.sort.emit(event);
+    this.sortChange()(event);
+  }
+
+  /** Flip the primary sort between ascending and descending. */
+  toggleSortDirection(): void {
+    const primary = this.primarySort();
+    if (!primary) {
+      return;
+    }
+    const desc = normalizeSortDir(primary.dir) === SortDirection.desc;
+    this.sortBy(primary.prop, desc ? SortDirection.asc : SortDirection.desc);
+  }
+
+  onSortSelect(prop: string): void {
+    const dir = this.primarySort()?.dir ?? SortDirection.asc;
+    this.sortBy(prop || null, dir);
+  }
+
+  isDescending(): boolean {
+    const primary = this.primarySort();
+    return primary != null && normalizeSortDir(primary.dir) === SortDirection.desc;
   }
 
   private notifyRange(range: ListRange): void {
