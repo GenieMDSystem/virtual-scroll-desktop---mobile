@@ -168,6 +168,12 @@ export interface VirtualItemContext<T> {
   index: number;
 }
 
+/**
+ * Per-item height in px (including any gap below the item).
+ * `item` is null for rows that are still loading (offset strategy placeholders).
+ */
+export type VirtualItemSizeFn<T> = (item: T | null, index: number) => number;
+
 export type CellTemplateMap<T> = Map<string, TemplateRef<VirtualCellContext<T>>>;
 export type HeaderTemplateMap<T> = Map<
   string,

@@ -11,7 +11,7 @@
         <p>
           {{ dataSource().totalCount() | number }} total ·
           loaded {{ dataSource().loadedCount() | number }} ·
-          item {{ itemSize() }}px ·
+          item {{ itemSizeLabel() }} ·
           {{ dataSource().strategy }}
           @if (fitToContent()) {
             · fit
@@ -28,16 +28,16 @@
     class="list-viewport"
     [class.list-viewport--fit]="fitToContent() && isFitted()"
     [style.height.px]="fitToContent() ? viewportHeightPx() : null"
-    [itemSize]="itemSize()"
-    [minBufferPx]="itemSize() * 4"
-    [maxBufferPx]="itemSize() * 8"
+    [gnxItemSizes]="itemSizes()"
+    [gnxMinBufferPx]="bufferBasePx() * 4"
+    [gnxMaxBufferPx]="bufferBasePx() * 8"
     role="list"
     [attr.aria-label]="ariaLabel()"
   >
     <div
       class="item-slot"
       *cdkVirtualFor="let row of dataSource().items(); trackBy: dataSource().trackByIndex; let i = index"
-      [style.height.px]="itemSize()"
+      [style.height.px]="itemSizes()[i]"
     >
       @if (row; as item) {
         <ng-container

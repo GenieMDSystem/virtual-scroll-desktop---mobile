@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  NgZone,
   QueryList,
   ViewChild,
   ViewChildren,
@@ -16,6 +17,7 @@ import {
   signal,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { ListRange } from '@angular/cdk/collections';
 import {
   CdkVirtualScrollViewport,
   ScrollingModule,
@@ -34,7 +36,13 @@ import {
   SortType,
   VirtualCellContext,
   VirtualHeaderContext,
+  VirtualItemSizeFn,
 } from '../../models/virtual-scroll.models';
+import {
+  VariableSizeVirtualScroll,
+  resolveItemSizes,
+  totalItemSize,
+} from '../../scrolling/variable-size-virtual-scroll.directive';
 import { SelectionModel } from '../../selection/selection-model';
 import {
   buildColumnViewsFromWidths,
@@ -49,6 +57,8 @@ import {
   orderForProp,
   sortItemsInternal,
 } from '../../utils/sort';
+
+const DEFAULT_ROW_HEIGHT = 44;
 
 interface ResizeSession {
   key: string;
@@ -66,16 +76,24 @@ interface ResizeSession {
 @Component({
   selector: 'gnx-desktop-virtual-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollingModule, DecimalPipe, NgTemplateOutlet],
+  imports: [ScrollingModule, VariableSizeVirtualScroll, DecimalPipe, NgTemplateOutlet],
   templateUrl: './desktop-virtual-table.html',
   styleUrl: './desktop-virtual-table.scss',
 })
 export class DesktopVirtualTableComponent<T> implements AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ngZone = inject(NgZone);
 
   readonly dataSource = input.required<VirtualDataSource<T>>();
   readonly columns = input.required<ColumnDef<T>[]>();
-  readonly rowHeight = input(44);
+  /**
+   * Row height in px.
+   * - number — every row has the same height
+   * - function — per-row height, `(row, index) => px`; `row` is null while it
+   *   is still loading. Signals read inside the function are tracked, so
+   *   heights update when they change (e.g. expand / collapse).
+   */
+  readonly rowHeight = input<number | VirtualItemSizeFn<T>>(DEFAULT_ROW_HEIGHT);
   readonly ariaLabel = input('Virtual table');
   readonly title = input('Desktop Virtual Table');
   /** Show the metrics line (counts, widths, modes) under the title. */
@@ -193,6 +211,23 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
       return items;
     }
     return sortItemsInternal(items, sorts, this.columns());
+  });
+
+  /** Resolved height per displayed row index (shared by all three panes). */
+  readonly rowSizes = computed(() =>
+    resolveItemSizes(this.displayItems(), this.rowHeight()),
+  );
+
+  readonly contentHeightPx = computed(() => totalItemSize(this.rowSizes()));
+
+  /** Typical row height, used to size the render buffers. */
+  readonly bufferBasePx = computed(() => {
+    const size = this.rowHeight();
+    if (typeof size === 'number') {
+      return size;
+    }
+    const count = this.rowSizes().length;
+    return count ? this.contentHeightPx() / count : DEFAULT_ROW_HEIGHT;
   });
 
   readonly columnMetas = computed(() =>
@@ -410,10 +445,15 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
         }
         this.syncingVertical = false;
       }
-
-      const range = center.getRenderedRange();
-      this.dataSource().onViewportRange(range.start, range.end);
     };
+
+    const notifyRange = (range: ListRange): void => {
+      this.ngZone.run(() =>
+        this.dataSource().onViewportRange(range.start, range.end),
+      );
+    };
+    const rangeSub = center.renderedRangeStream.subscribe(notifyRange);
+    notifyRange(center.getRenderedRange());
 
     const centerEl = center.elementRef.nativeElement;
     centerEl.addEventListener('scroll', onCenterScroll, { passive: true });
@@ -442,11 +482,31 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
     this.frameObserver.observe(frame);
     this.containerWidth.set(Math.floor(frame.clientWidth));
 
+    // A frozen pane's content can grow after the center already scrolled into
+    // the new rows; its scrollTop was clamped then, so re-sync once it grows.
+    const spacerObserver = new ResizeObserver(() => onCenterScroll());
+    for (const pane of panes) {
+      if (pane === center) continue;
+      const spacer = pane.elementRef.nativeElement.querySelector(
+        '.cdk-virtual-scroll-spacer',
+      );
+      if (spacer) {
+        spacerObserver.observe(spacer);
+      }
+    }
+
     this.destroyRef.onDestroy(() => {
       centerEl.removeEventListener('scroll', onCenterScroll);
+      rangeSub.unsubscribe();
+      spacerObserver.disconnect();
       this.frameObserver?.disconnect();
       this.onPointerUp();
     });
+  }
+
+  /** Scroll so the row at `index` is at the top of the table body. */
+  scrollToIndex(index: number, behavior: ScrollBehavior = 'auto'): void {
+    this.centerVp?.scrollToIndex(index, behavior);
   }
 
   startResize(key: string, event: PointerEvent): void {
@@ -656,6 +716,25 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
     header.style.paddingRight = scrollbar ? `${scrollbar}px` : '';
     inner.style.transform =
       scrollLeft === 0 ? '' : `translate3d(${-scrollLeft}px, 0, 0)`;
+    this.syncFrozenPaneInsets(viewport);
+  }
+
+  /**
+   * The center pane's horizontal scrollbar shrinks its client height, so it
+   * can scroll further than the frozen panes. Inset frozen panes by the same
+   * amount so every pane shares one max scroll offset.
+   */
+  private syncFrozenPaneInsets(center: HTMLElement): void {
+    const inset = Math.max(0, center.offsetHeight - center.clientHeight);
+    const margin = inset ? `${inset}px` : '';
+    for (const pane of this.viewports ?? []) {
+      const el = pane.elementRef.nativeElement;
+      if (el === center || el.style.marginBottom === margin) {
+        continue;
+      }
+      el.style.marginBottom = margin;
+      pane.checkViewportSize();
+    }
   }
 
   private ensureBaseWidths(

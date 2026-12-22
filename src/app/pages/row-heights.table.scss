@@ -1,0 +1,61 @@
+/* Desktop table view — line heights mirror TABLE_* in row-heights.page.ts */
+.rh-table {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rh-table__grid {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.rh-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.rh-cell__line,
+.rh-cell__note,
+.rh-cell__extra {
+  height: 20px;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rh-cell__note,
+.rh-cell__extra {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+}
+
+.rh-cell__note {
+  align-self: flex-start;
+  padding: 0 0.5rem;
+  border-radius: 4px;
+  background: #fdf3dc;
+  color: #6b4a0f;
+  font-weight: 600;
+}
+
+.rh-cell__extra {
+  color: var(--text);
+
+  &--muted {
+    color: var(--muted);
+  }
+}
+
+@media (max-width: 860px) {
+  .rh-table {
+    flex: 1 0 520px;
+    width: 100%;
+  }
+}

@@ -49,6 +49,11 @@ export const routes: Routes = [
             (m) => m.CustomTemplatesPage,
           ),
       },
+      {
+        path: 'row-heights',
+        loadComponent: () =>
+          import('./pages/row-heights.page').then((m) => m.RowHeightsPage),
+      },
     ],
   },
   { path: '**', redirectTo: 'responsive' },

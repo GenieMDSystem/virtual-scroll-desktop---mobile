@@ -52,7 +52,7 @@ export class PatientDesktopTableComponent {
   /** Show selection count + clear */
   readonly showSelectionMeta = input(false);
 
-  filterText = '';
+  filterText = this.dataSource.source.filter();
 
   readonly onSort = (event: SortEvent<Patient>): void => {
     if (this.externalSorting()) {

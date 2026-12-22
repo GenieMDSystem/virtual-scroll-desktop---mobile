@@ -2,19 +2,22 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { PaginationStrategy } from 'gnx-virtual-scroll';
 import { PatientDesktopTableComponent } from '../demo/patient/patient-desktop-table';
+import { PatientMobileListComponent } from '../demo/patient/patient-mobile-list';
 import { PatientVirtualDataSource } from '../demo/patient/patient.data-source';
+import { injectViewportMode } from '../features/viewport/viewport-mode';
 
 @Component({
   selector: 'app-data-loading-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PatientDesktopTableComponent, DecimalPipe],
+  imports: [PatientDesktopTableComponent, PatientMobileListComponent, DecimalPipe],
   template: `
     <div class="page">
       <header class="page__header">
         <h2>Data loading</h2>
         <p class="page__lead">
           Choose how rows are fetched: infinite append, offset pages, cursor pages, or a full
-          in-memory static array (still virtualized in the DOM).
+          in-memory static array (still virtualized in the DOM). Below 768px the same source
+          feeds the mobile card list, including taller cards for follow-up patients.
         </p>
       </header>
 
@@ -68,7 +71,11 @@ import { PatientVirtualDataSource } from '../demo/patient/patient.data-source';
       </div>
 
       <div class="page__body">
-        <app-patient-desktop-table title="Data loading" [checkboxSelection]="false" />
+        @if (viewport() === 'mobile') {
+          <app-patient-mobile-list title="Data loading" />
+        } @else {
+          <app-patient-desktop-table title="Data loading" [checkboxSelection]="false" />
+        }
       </div>
     </div>
   `,
@@ -76,6 +83,7 @@ import { PatientVirtualDataSource } from '../demo/patient/patient.data-source';
 })
 export class DataLoadingPage {
   readonly dataSource = inject(PatientVirtualDataSource);
+  readonly viewport = injectViewportMode();
   readonly strategies: PaginationStrategy[] = [
     'infinite',
     'offset',

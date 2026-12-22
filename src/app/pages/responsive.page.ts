@@ -11,7 +11,8 @@ import { ViewportSwitcherComponent } from '../features/viewport/viewport-switche
         <h2>Responsive</h2>
         <p class="page__lead">
           Switches UI by viewport: desktop/tablet use the virtual table; below 768px uses the
-          mobile card list. Resize the browser to see the change.
+          mobile card list, where follow-up patients get taller cards (per-row heights). Resize
+          the browser to see the change.
         </p>
       </header>
       <div class="page__body">

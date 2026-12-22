@@ -45,4 +45,9 @@ export const DEMO_NAV: DemoNavItem[] = [
     label: 'Custom templates',
     blurb: 'User-defined cell & header templates',
   },
+  {
+    path: 'row-heights',
+    label: 'Row heights',
+    blurb: 'Per-row heights for cards and table, with infinite feed',
+  },
 ];

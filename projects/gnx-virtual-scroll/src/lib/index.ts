@@ -6,6 +6,12 @@ export { MobileVirtualListComponent } from './components/mobile-virtual-list/mob
 export { VirtualCellDef } from './directives/virtual-cell.directive';
 export { VirtualHeaderDef } from './directives/virtual-header.directive';
 export { VirtualItemDef } from './directives/virtual-item.directive';
+export { VariableSizeVirtualScrollStrategy } from './scrolling/variable-size-virtual-scroll-strategy';
+export {
+  VariableSizeVirtualScroll,
+  resolveItemSizes,
+  totalItemSize,
+} from './scrolling/variable-size-virtual-scroll.directive';
 export {
   buildColumnViews,
   buildColumnViewsFromWidths,
@@ -42,4 +48,5 @@ export type {
   VirtualFilterFn,
   VirtualHeaderContext,
   VirtualItemContext,
+  VirtualItemSizeFn,
 } from './models/virtual-scroll.models';

@@ -4,6 +4,56 @@
   min-height: 0;
 }
 
+.patient-mobile {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 0.7rem;
+}
+
+.patient-mobile__list {
+  flex: 1;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.toolbar__search {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.toolbar__btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #1f4d7a;
+  color: #fff;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  padding: 0.45rem 0.7rem;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &--ghost {
+    background: var(--surface);
+    color: var(--text);
+  }
+}
+
 .patient-card {
   box-sizing: border-box;
   height: 100%;
@@ -60,6 +110,19 @@
     letter-spacing: 0.04em;
     margin-bottom: 0.1rem;
   }
+}
+
+.patient-card__note {
+  margin: 0;
+  padding: 0.375rem 0.5rem;
+  border-radius: 6px;
+  background: #fdf3dc;
+  color: #6b4a0f;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .patient-card__actions {

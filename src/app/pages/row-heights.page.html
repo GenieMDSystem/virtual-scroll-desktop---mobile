@@ -1,0 +1,291 @@
+<div class="page">
+  <header class="page__header">
+    <h2>Row heights</h2>
+    <p class="page__lead">
+      Mobile <code>itemSize</code> and desktop <code>rowHeight</code> accept a number or a
+      function <code>(row, index) =&gt; px</code>. Follow-up patients get a taller row, expanded
+      rows grow in place, and it works with an infinite feed as well as in-memory data.
+    </p>
+  </header>
+
+  <div class="page__toolbar">
+    <span class="page__label">View</span>
+    <div class="page__group" role="group" aria-label="View">
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="view() === 'cards'"
+        (click)="view.set('cards')"
+      >
+        Mobile cards
+      </button>
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="view() === 'table'"
+        (click)="view.set('table')"
+      >
+        Desktop table
+      </button>
+    </div>
+
+    <span class="page__label">Data</span>
+    <div class="page__group" role="group" aria-label="Data source">
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="data() === 'memory'"
+        (click)="setData('memory')"
+      >
+        In-memory
+      </button>
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="data() === 'feed'"
+        (click)="setData('feed')"
+      >
+        Infinite feed
+      </button>
+    </div>
+
+    <span class="page__label">Heights</span>
+    <div class="page__group" role="group" aria-label="Height mode">
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="mode() === 'content'"
+        (click)="mode.set('content')"
+      >
+        By content
+      </button>
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="mode() === 'fixed'"
+        (click)="mode.set('fixed')"
+      >
+        Fixed {{ fixedHeight() }}px
+      </button>
+    </div>
+
+    <div class="page__group">
+      <button
+        type="button"
+        class="page__btn"
+        [disabled]="mode() === 'fixed'"
+        (click)="expandAll()"
+      >
+        Expand all
+      </button>
+      <button
+        type="button"
+        class="page__btn"
+        [disabled]="mode() === 'fixed' || !expandedCount()"
+        (click)="collapseAll()"
+      >
+        Collapse all
+      </button>
+    </div>
+
+    <form class="page__group rh-jump" (submit)="jump($event)">
+      <label class="page__label" for="rh-jump-input">Jump to row</label>
+      <input
+        id="rh-jump-input"
+        type="number"
+        min="1"
+        [max]="rowCount()"
+        [value]="jumpTo()"
+        (input)="jumpTo.set(+$any($event.target).value)"
+      />
+      <button type="submit" class="page__btn page__btn--primary">Go</button>
+    </form>
+  </div>
+
+  <div class="rh-layout page__body">
+    @if (view() === 'cards') {
+      <div class="rh-phone">
+        <gnx-mobile-virtual-list
+          class="rh-phone__list"
+          [dataSource]="source()"
+          [itemSize]="cardSize()"
+          title="Patients"
+          ariaLabel="Patients with per-row heights"
+        >
+          <ng-template gnxVirtualItem let-patient let-i="index">
+            <article class="rh-card" role="listitem" [class.rh-card--open]="isExpanded(patient)">
+              <div class="rh-card__top">
+                <div class="rh-card__identity">
+                  <span class="rh-card__name">{{ patient.patientName }}</span>
+                  <span class="rh-card__id">#{{ i + 1 }} · {{ patient.id }}</span>
+                </div>
+                <span class="rh-status" [attr.data-status]="patient.status">
+                  {{ patient.status }}
+                </span>
+                @if (mode() === 'content') {
+                  <button
+                    type="button"
+                    class="rh-toggle"
+                    [attr.aria-expanded]="isExpanded(patient)"
+                    (click)="toggle(patient)"
+                  >
+                    {{ isExpanded(patient) ? 'Less' : 'Details' }}
+                  </button>
+                }
+              </div>
+
+              <div class="rh-card__meta">
+                <div>
+                  <span class="rh-label">Created</span>
+                  <span>{{ patient.createdDate | date: 'mediumDate' }}</span>
+                </div>
+                <div>
+                  <span class="rh-label">K By</span>
+                  <span>{{ patient.kByName }}</span>
+                </div>
+              </div>
+
+              @if (hasNote(patient)) {
+                <p class="rh-card__note">{{ patient.notes }}</p>
+              }
+
+              @if (isExpanded(patient)) {
+                <div class="rh-card__details">
+                  <div>
+                    <span class="rh-label">Department</span>
+                    <span>{{ patient.department }}</span>
+                  </div>
+                  <div>
+                    <span class="rh-label">Room</span>
+                    <span>{{ patient.room }}</span>
+                  </div>
+                  <div>
+                    <span class="rh-label">Gender / Age</span>
+                    <span>{{ patient.gender }} · {{ patient.age }}</span>
+                  </div>
+                  <div>
+                    <span class="rh-label">Row height</span>
+                    <span>{{ cardHeight(patient, i) }}px</span>
+                  </div>
+                </div>
+                <div class="rh-card__actions">
+                  <button
+                    type="button"
+                    class="rh-btn rh-btn--approve"
+                    (click)="setStatus(patient, 'approved')"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    class="rh-btn rh-btn--reject"
+                    (click)="setStatus(patient, 'rejected')"
+                  >
+                    Reject
+                  </button>
+                </div>
+              }
+            </article>
+          </ng-template>
+        </gnx-mobile-virtual-list>
+      </div>
+    } @else {
+      <div class="rh-table">
+        <gnx-desktop-virtual-table
+          class="rh-table__grid"
+          [dataSource]="source()"
+          [columns]="columns"
+          [rowHeight]="tableSize()"
+          [externalSorting]="true"
+          [showDebugInfo]="false"
+          [striped]="true"
+          title="Patients"
+          ariaLabel="Patient table with per-row heights"
+        >
+          <ng-template gnxVirtualCell column="details" let-row let-i="index">
+            <div class="rh-cell">
+              <span class="rh-cell__line">{{ row.department }} · room {{ row.room }}</span>
+              @if (hasNote(row)) {
+                <span class="rh-cell__note">{{ row.notes }}</span>
+              }
+              @if (isExpanded(row)) {
+                <span class="rh-cell__extra">
+                  {{ row.gender }} · age {{ row.age }} · {{ row.kByName }}
+                </span>
+                <span class="rh-cell__extra rh-cell__extra--muted">
+                  Row height {{ tableRowHeight(row, i) }}px
+                </span>
+              }
+            </div>
+          </ng-template>
+
+          <ng-template gnxVirtualCell column="createdDate" let-value="value">
+            {{ value | date: 'mediumDate' }}
+          </ng-template>
+
+          <ng-template gnxVirtualCell column="status" let-value="value">
+            <span class="rh-status" [attr.data-status]="value">{{ value }}</span>
+          </ng-template>
+
+          <ng-template gnxVirtualCell column="expand" let-row>
+            @if (mode() === 'content') {
+              <button
+                type="button"
+                class="rh-toggle"
+                [attr.aria-expanded]="isExpanded(row)"
+                (click)="toggle(row)"
+              >
+                {{ isExpanded(row) ? 'Less' : 'Details' }}
+              </button>
+            }
+          </ng-template>
+        </gnx-desktop-virtual-table>
+      </div>
+    }
+
+    <aside class="rh-side">
+      <section class="rh-panel">
+        <h3>Live</h3>
+        <dl class="rh-stats">
+          <dt>Rows loaded</dt>
+          <dd>{{ rowCount() | number }} / {{ totalCount() | number }}</dd>
+          <dt>Feed</dt>
+          <dd>{{ data() === 'feed' ? (loading() ? 'Loading…' : 'Idle') : 'In-memory' }}</dd>
+          <dt>Expanded</dt>
+          <dd>{{ expandedCount() | number }}</dd>
+          <dt>Content height</dt>
+          <dd>{{ contentHeight() | number: '1.0-0' }}px</dd>
+          <dt>Average row</dt>
+          <dd>{{ averageHeight() | number: '1.0-1' }}px</dd>
+        </dl>
+      </section>
+
+      <section class="rh-panel">
+        <h3>Height rules</h3>
+        @if (mode() === 'content') {
+          <ul class="rh-legend">
+            <li><span class="rh-swatch"></span> Compact <b>{{ heights().compact }}px</b></li>
+            <li>
+              <span class="rh-swatch rh-swatch--note"></span>
+              Follow-up note <b>{{ heights().note }}px</b>
+            </li>
+            <li>
+              <span class="rh-swatch rh-swatch--open"></span>
+              Expanded <b>+{{ heights().expanded }}px</b>
+            </li>
+          </ul>
+        } @else {
+          <p class="rh-hint">
+            Every row is {{ fixedHeight() }}px. Compact rows leave empty space and expanding is
+            disabled — this is what per-row heights avoid.
+          </p>
+        }
+      </section>
+
+      <section class="rh-panel">
+        <h3>Usage</h3>
+        <pre class="rh-code"><code>{{ usage() }}</code></pre>
+      </section>
+    </aside>
+  </div>
+</div>

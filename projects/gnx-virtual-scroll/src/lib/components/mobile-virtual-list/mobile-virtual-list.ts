@@ -8,22 +8,32 @@ import {
   computed,
   contentChild,
   effect,
+  NgZone,
   inject,
   input,
   signal,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { ListRange } from '@angular/cdk/collections';
 import {
   CdkVirtualScrollViewport,
   ScrollingModule,
 } from '@angular/cdk/scrolling';
 import { VirtualDataSource } from '../../data-source/virtual-data-source';
 import { VirtualItemDef } from '../../directives/virtual-item.directive';
+import { VirtualItemSizeFn } from '../../models/virtual-scroll.models';
+import {
+  VariableSizeVirtualScroll,
+  resolveItemSizes,
+  totalItemSize,
+} from '../../scrolling/variable-size-virtual-scroll.directive';
+
+const DEFAULT_ITEM_SIZE = 156;
 
 @Component({
   selector: 'gnx-mobile-virtual-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollingModule, DecimalPipe, NgTemplateOutlet],
+  imports: [ScrollingModule, VariableSizeVirtualScroll, DecimalPipe, NgTemplateOutlet],
   templateUrl: './mobile-virtual-list.html',
   styleUrl: './mobile-virtual-list.scss',
   host: {
@@ -36,13 +46,21 @@ import { VirtualItemDef } from '../../directives/virtual-item.directive';
 export class MobileVirtualListComponent<T> implements AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly ngZone = inject(NgZone);
 
   readonly dataSource = input.required<VirtualDataSource<T>>();
-  readonly itemSize = input(156);
+  /**
+   * Item height in px (including the gap below each card).
+   * - number — every item has the same height
+   * - function — per-item height, `(item, index) => px`; `item` is null while
+   *   a row is still loading. Signals read inside the function are tracked,
+   *   so heights update when they change (e.g. expand / collapse).
+   */
+  readonly itemSize = input<number | VirtualItemSizeFn<T>>(DEFAULT_ITEM_SIZE);
   readonly title = input('Mobile Virtual List');
   readonly ariaLabel = input('Virtual list');
   /**
-   * When true (default), viewport height is min(available, items × itemSize)
+   * When true (default), viewport height is min(available, sum of item heights)
    * so short lists do not leave empty space under the last row.
    * Tall lists still fill the parent and scroll.
    */
@@ -66,9 +84,27 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
 
   readonly itemCount = computed(() => this.dataSource().items().length);
 
-  readonly contentHeightPx = computed(
-    () => this.itemCount() * this.itemSize(),
+  /** Resolved height per item index. */
+  readonly itemSizes = computed(() =>
+    resolveItemSizes(this.dataSource().items(), this.itemSize()),
   );
+
+  readonly contentHeightPx = computed(() => totalItemSize(this.itemSizes()));
+
+  /** Typical item height, used to size the render buffers. */
+  readonly bufferBasePx = computed(() => {
+    const size = this.itemSize();
+    if (typeof size === 'number') {
+      return size;
+    }
+    const count = this.itemCount();
+    return count ? this.contentHeightPx() / count : DEFAULT_ITEM_SIZE;
+  });
+
+  readonly itemSizeLabel = computed(() => {
+    const size = this.itemSize();
+    return typeof size === 'number' ? `${size}px` : 'variable';
+  });
 
   private readonly initEffect = effect(() => {
     void this.dataSource().init();
@@ -76,7 +112,7 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
 
   private readonly fitEffect = effect(() => {
     void this.fitToContent();
-    void this.itemSize();
+    void this.contentHeightPx();
     void this.itemCount();
     void this.availablePx();
     void this.showMeta();
@@ -136,15 +172,22 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     this.availablePx.set(Math.floor(h));
   }
 
-  private readonly onScroll = (): void => {
-    const range = this.viewport.getRenderedRange();
-    this.dataSource().onViewportRange(range.start, range.end);
-  };
+  /** Scroll so the item at `index` is at the top of the viewport. */
+  scrollToIndex(index: number, behavior: ScrollBehavior = 'auto'): void {
+    this.viewport?.scrollToIndex(index, behavior);
+  }
+
+  private notifyRange(range: ListRange): void {
+    this.ngZone.run(() =>
+      this.dataSource().onViewportRange(range.start, range.end),
+    );
+  }
 
   ngAfterViewInit(): void {
-    const el = this.viewport.elementRef.nativeElement;
-    el.addEventListener('scroll', this.onScroll, { passive: true });
-    this.onScroll();
+    const rangeSub = this.viewport.renderedRangeStream.subscribe((range) =>
+      this.notifyRange(range),
+    );
+    this.notifyRange(this.viewport.getRenderedRange());
 
     this.measureAvailable();
     this.applyFitHeight();
@@ -163,7 +206,7 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     }
 
     this.destroyRef.onDestroy(() => {
-      el.removeEventListener('scroll', this.onScroll);
+      rangeSub.unsubscribe();
       ro.disconnect();
     });
   }
