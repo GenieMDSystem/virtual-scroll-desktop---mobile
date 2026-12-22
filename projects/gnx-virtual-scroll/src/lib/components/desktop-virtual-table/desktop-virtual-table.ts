@@ -16,6 +16,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ListRange } from '@angular/cdk/collections';
@@ -31,6 +32,10 @@ import {
   VirtualCheckboxHeaderDef,
 } from '../../directives/virtual-checkbox.directive';
 import {
+  VirtualSkeletonDef,
+  withSkeletonRows,
+} from '../../directives/virtual-skeleton.directive';
+import {
   VirtualLoadingDef,
   VirtualNoDataDef,
   buildStateContext,
@@ -39,6 +44,7 @@ import {
   ColumnDef,
   ColumnMode,
   ColumnView,
+  RowId,
   SelectionType,
   SortDirection,
   SortEvent,
@@ -49,8 +55,14 @@ import {
   VirtualCheckboxHeaderContext,
   VirtualHeaderContext,
   VirtualItemSizeFn,
+  VirtualSkeletonContext,
   VirtualStateContext,
 } from '../../models/virtual-scroll.models';
+import {
+  AutoSizeMeasurer,
+  resolveMeasuredSizes,
+} from '../../scrolling/auto-size-measurer';
+import { MeasureSlot } from '../../scrolling/measure-slot.directive';
 import {
   VariableSizeVirtualScroll,
   resolveItemSizes,
@@ -89,7 +101,13 @@ interface ResizeSession {
 @Component({
   selector: 'gnx-desktop-virtual-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollingModule, VariableSizeVirtualScroll, DecimalPipe, NgTemplateOutlet],
+  imports: [
+    ScrollingModule,
+    VariableSizeVirtualScroll,
+    MeasureSlot,
+    DecimalPipe,
+    NgTemplateOutlet,
+  ],
   templateUrl: './desktop-virtual-table.html',
   styleUrl: './desktop-virtual-table.scss',
 })
@@ -105,8 +123,17 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
    * - function — per-row height, `(row, index) => px`; `row` is null while it
    *   is still loading. Signals read inside the function are tracked, so
    *   heights update when they change (e.g. expand / collapse).
+   *
+   * With {@link autoSize} this is only the estimate for rows that have not
+   * been rendered (measured) yet.
    */
   readonly rowHeight = input<number | VirtualItemSizeFn<T>>(DEFAULT_ROW_HEIGHT);
+  /**
+   * Measure rendered rows: each row is as tall as its tallest cell (cells
+   * wrap their text). All three panes share that height. Unmeasured rows use
+   * {@link rowHeight} as an estimate.
+   */
+  readonly autoSize = input(false);
   readonly ariaLabel = input('Virtual table');
   readonly title = input('Desktop Virtual Table');
   /** Show the metrics line (counts, widths, modes) under the title. */
@@ -168,6 +195,13 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
   readonly loadingMessage = input('Loading…');
   /** Default no-data text when no `gnxVirtualNoData` template is projected. */
   readonly noDataMessage = input('No data to display');
+  /**
+   * Skeleton rows shown while loading, through the real column layout:
+   * instead of the spinner while the first page loads (a `gnxVirtualLoading`
+   * template still wins), and appended while the next infinite / cursor page
+   * loads. 0 turns skeleton loading off.
+   */
+  readonly skeletonCount = input(0);
 
   readonly cellDefs = contentChildren(VirtualCellDef);
   readonly headerDefs = contentChildren(VirtualHeaderDef);
@@ -175,14 +209,30 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
   readonly checkboxCellDef = contentChild(VirtualCheckboxCellDef);
   readonly loadingDef = contentChild(VirtualLoadingDef);
   readonly noDataDef = contentChild(VirtualNoDataDef);
+  readonly skeletonDefs = contentChildren(VirtualSkeletonDef);
 
   @ViewChild('tableFrame') private tableFrame!: ElementRef<HTMLElement>;
   @ViewChild('centerHeader') private centerHeader!: ElementRef<HTMLElement>;
   @ViewChild('centerHeaderInner')
   private centerHeaderInner!: ElementRef<HTMLElement>;
   @ViewChild('centerViewport') private centerVp!: CdkVirtualScrollViewport;
+  @ViewChild('centerViewport', { read: VariableSizeVirtualScroll })
+  private centerSizing?: VariableSizeVirtualScroll;
   @ViewChildren(CdkVirtualScrollViewport)
   private viewports!: QueryList<CdkVirtualScrollViewport>;
+
+  /**
+   * Measured row heights for {@link autoSize}. Each cell's content wrapper is
+   * measured; the row is its tallest cell plus the row's own borders, rounded
+   * up: rows keep an explicit height, so whole pixels keep all panes aligned.
+   */
+  readonly measurer = new AutoSizeMeasurer({
+    zone: this.ngZone,
+    adjust: (element, px) => {
+      const row = element.closest<HTMLElement>('.table-row');
+      return Math.ceil(px + (row ? row.offsetHeight - row.clientHeight : 0) - 0.01);
+    },
+  });
 
   private readonly baseWidths = signal<Record<string, number>>({});
   readonly containerWidth = signal(0);
@@ -239,27 +289,74 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
 
   readonly viewState = computed(() => this.dataSource().viewState());
 
-  /** Context for loading / no-data outlets; null while rows are shown. */
+  /** Rows bound to CDK in all three panes: display rows plus skeleton rows. */
+  readonly renderItems = computed(() =>
+    withSkeletonRows(
+      this.displayItems(),
+      this.dataSource(),
+      this.skeletonCount(),
+      !this.loadingDef(),
+    ),
+  );
+
+  /** Context for the loading / no-data layer; null while rows (or skeletons) show. */
   readonly stateContext = computed((): VirtualStateContext | null => {
     const state = this.viewState();
-    return state === 'ready' ? null : buildStateContext(this.dataSource(), state);
+    if (state === 'ready' || this.renderItems().length > 0) {
+      return null;
+    }
+    return buildStateContext(this.dataSource(), state);
   });
 
-  /** Resolved height per displayed row index (shared by all three panes). */
-  readonly rowSizes = computed(() =>
-    resolveItemSizes(this.displayItems(), this.rowHeight()),
-  );
+  readonly skeletonTemplates = computed(() => {
+    const byColumn = new Map<string, VirtualSkeletonDef<T>['templateRef']>();
+    let fallback: VirtualSkeletonDef<T>['templateRef'] | null = null;
+    for (const def of this.skeletonDefs()) {
+      const key = def.column();
+      if (key) {
+        byColumn.set(key, def.templateRef);
+      } else {
+        fallback ??= def.templateRef;
+      }
+    }
+    return { byColumn, fallback };
+  });
+
+  /** Resolved height per rendered row index (shared by all three panes). */
+  readonly rowSizes = computed(() => {
+    if (!this.autoSize()) {
+      return resolveItemSizes(this.renderItems(), this.rowHeight());
+    }
+    this.measurer.version();
+    return resolveMeasuredSizes(
+      this.renderItems(),
+      this.rowHeight(),
+      this.dataSource().trackByIndex,
+      this.measurer,
+    );
+  });
 
   readonly contentHeightPx = computed(() => totalItemSize(this.rowSizes()));
 
   /** Typical row height, used to size the render buffers. */
   readonly bufferBasePx = computed(() => {
     const size = this.rowHeight();
-    if (typeof size === 'number') {
+    if (typeof size === 'number' && !this.autoSize()) {
       return size;
     }
     const count = this.rowSizes().length;
-    return count ? this.contentHeightPx() / count : DEFAULT_ROW_HEIGHT;
+    if (count) {
+      return this.autoSize()
+        ? Math.round(this.contentHeightPx() / count)
+        : this.contentHeightPx() / count;
+    }
+    return typeof size === 'number' ? size : DEFAULT_ROW_HEIGHT;
+  });
+
+  /** Rows with a measured height ({@link autoSize}). */
+  readonly measuredCount = computed(() => {
+    this.measurer.version();
+    return this.autoSize() ? this.measurer.count : 0;
   });
 
   readonly columnMetas = computed(() =>
@@ -389,6 +486,39 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
 
   private readonly initEffect = effect(() => {
     void this.dataSource().init();
+  });
+
+  private measuredWidths: string | null = null;
+  /** Column widths decide where cell text wraps: re-measure when any changes. */
+  private readonly autoSizeEffect = effect(() => {
+    if (!this.autoSize()) {
+      this.measuredWidths = null;
+      if (untracked(() => this.measurer.count)) {
+        this.measurer.invalidateAll();
+      }
+      return;
+    }
+    const widths = this.columnViews()
+      .map((c) => `${c.key}:${Math.round(c.width)}`)
+      .join('|');
+    untracked(() => {
+      if (this.measuredWidths !== null && this.measuredWidths !== widths) {
+        this.measurer.invalidateAll();
+      }
+      this.measuredWidths = widths;
+    });
+  });
+
+  private dataSourceSeen = false;
+  /** A new data source or a full reset may bring different rows under the same keys. */
+  private readonly resetEffect = effect(() => {
+    this.dataSource().resetCount();
+    untracked(() => {
+      if (this.dataSourceSeen) {
+        this.measurer.invalidateAll();
+      }
+      this.dataSourceSeen = true;
+    });
   });
 
   /** Drop client sorts when switching to external mode */
@@ -532,13 +662,37 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
       rangeSub.unsubscribe();
       spacerObserver.disconnect();
       this.frameObserver?.disconnect();
+      this.measurer.destroy();
       this.onPointerUp();
     });
   }
 
-  /** Scroll so the row at `index` is at the top of the table body. */
+  /**
+   * Scroll so the row at `index` is at the top of the table body. With
+   * {@link autoSize}, it scrolls to the estimated offset and re-scrolls once
+   * after the rows around it are measured.
+   */
   scrollToIndex(index: number, behavior: ScrollBehavior = 'auto'): void {
+    if (this.autoSize() && this.centerSizing) {
+      this.centerSizing.scrollStrategy.scrollToIndex(index, behavior, true);
+      return;
+    }
     this.centerVp?.scrollToIndex(index, behavior);
+  }
+
+  /** {@link autoSize}: forget every measured row height (rendered rows are re-measured). */
+  invalidateSizes(): void {
+    this.measurer.invalidateAll();
+  }
+
+  /** {@link autoSize}: forget one row's measured height (its `trackBy` key). */
+  invalidateSize(key: RowId): void {
+    this.measurer.invalidate(key);
+  }
+
+  /** Measurement key for a row's cells, or null when not measured. */
+  measureKey(row: T | null, index: number): RowId | null {
+    return this.autoSize() && row ? this.dataSource().trackByIndex(index, row) : null;
   }
 
   /** Sideways wheel over the loading / no-data layer scrolls the header. */
@@ -774,6 +928,16 @@ export class DesktopVirtualTableComponent<T> implements AfterViewInit {
       column: col,
       index,
     };
+  }
+
+  /** Projected skeleton for a column, or null for the built-in bar. */
+  skeletonFor(col: ColumnView<T>): VirtualSkeletonDef<T>['templateRef'] | null {
+    const { byColumn, fallback } = this.skeletonTemplates();
+    return byColumn.get(col.key) ?? fallback;
+  }
+
+  skeletonContext(col: ColumnView<T>, index: number): VirtualSkeletonContext<T> {
+    return { $implicit: index, index, column: col };
   }
 
   headerContext(col: ColumnView<T>): VirtualHeaderContext<T> {

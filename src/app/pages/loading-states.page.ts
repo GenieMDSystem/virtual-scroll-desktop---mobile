@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { NEVER, Observable, delay, of, switchMap, throwError, timer } from 'rxjs';
 import {
@@ -14,6 +20,7 @@ import {
   VirtualItemDef,
   VirtualLoadingDef,
   VirtualNoDataDef,
+  VirtualSkeletonDef,
 } from 'gnx-virtual-scroll';
 import { PATIENT_COLUMNS } from '../demo/patient/patient.columns';
 import { fetchPatientsPage } from '../demo/patient/patient.mock-api';
@@ -22,11 +29,12 @@ import { DemoControlsComponent } from '../features/demo-settings/demo-controls';
 import { DemoSettings } from '../features/demo-settings/demo-settings';
 
 type Scenario = 'data' | 'empty' | 'error' | 'pending';
-type Design = 'built-in' | 'custom';
+type Design = 'custom-skeleton' | 'custom-template' | 'skeleton' | 'spinner';
 
 /**
- * Custom loading / no-data content via `gnxVirtualLoading` and
- * `gnxVirtualNoData`, on both the desktop table and the mobile list.
+ * Custom loading / no-data content via `gnxVirtualSkeleton`,
+ * `gnxVirtualLoading` and `gnxVirtualNoData`, on both the desktop table and
+ * the mobile list.
  * Uses its own data source so the API outcome can be switched.
  */
 @Component({
@@ -40,6 +48,7 @@ type Design = 'built-in' | 'custom';
     VirtualItemDef,
     VirtualLoadingDef,
     VirtualNoDataDef,
+    VirtualSkeletonDef,
     NgTemplateOutlet,
     DatePipe,
   ],
@@ -57,14 +66,25 @@ export class LoadingStatesPage {
     { id: 'error', label: 'Error' },
     { id: 'pending', label: 'Never resolves' },
   ];
-  readonly designs: Design[] = ['custom', 'built-in'];
+  readonly designs: { id: Design; label: string }[] = [
+    { id: 'custom-skeleton', label: 'Custom skeleton' },
+    { id: 'custom-template', label: 'Custom template' },
+    { id: 'skeleton', label: 'Built-in skeleton' },
+    { id: 'spinner', label: 'Built-in spinner' },
+  ];
   readonly delays = [300, 1500, 3000];
   readonly skeletonRows = Array.from({ length: 8 }, (_, i) => i);
   readonly skeletonCards = [0, 1, 2];
 
   readonly scenario = signal<Scenario>('data');
-  readonly design = signal<Design>('custom');
+  readonly design = signal<Design>('custom-skeleton');
   readonly delayMs = signal(1500);
+
+  /** Custom no-data design for the custom options, built-in otherwise. */
+  readonly customNoData = computed(() => this.design().startsWith('custom'));
+  readonly skeletonCount = computed(() =>
+    this.design() === 'custom-skeleton' || this.design() === 'skeleton' ? 12 : 0,
+  );
 
   readonly source = new VirtualDataSource<Patient>({
     fetchPage: (req) => this.fetchPage(req),

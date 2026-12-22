@@ -224,6 +224,11 @@
   }
 }
 
+/* Measured rows: the strategy keeps content in place, native anchoring would double-correct */
+.pane-viewport--auto {
+  overflow-anchor: none;
+}
+
 /* Keep wide rows from being capped by CDK's min-width:100% wrapper */
 .pane-viewport--center {
   .cdk-virtual-scroll-content-wrapper {
@@ -336,6 +341,18 @@
   text-overflow: ellipsis;
 }
 
+/* autoSize: cells wrap, and the wrapper (not the stretched cell) is measured */
+.table-row--auto .td {
+  white-space: normal;
+}
+
+.td__auto {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-block: var(--gnx-auto-cell-padding-y, 0.625rem);
+  overflow-wrap: anywhere;
+}
+
 .th {
   font-weight: 650;
   height: 44px;
@@ -407,7 +424,8 @@
   }
 }
 
-.td--skeleton .skeleton-bar {
+.td--skeleton .skeleton-bar,
+.skeleton-check {
   display: block;
   width: 70%;
   height: 10px;
@@ -415,6 +433,12 @@
   background: linear-gradient(90deg, #e8eef3, #f5f8fb, #e8eef3);
   background-size: 200% 100%;
   animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.skeleton-check {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 3px;
 }
 
 .th--check,

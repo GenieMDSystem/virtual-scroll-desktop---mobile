@@ -108,11 +108,27 @@
   }
 
   &--pill {
+    flex-shrink: 0;
     width: 64px;
     height: 18px;
-    margin-left: auto;
     border-radius: 999px;
   }
+
+  &--avatar {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    margin-right: 0.55rem;
+    border-radius: 50%;
+  }
+}
+
+.skeleton-table__row .shimmer--pill {
+  margin-left: auto;
+}
+
+.mini-card--skeleton {
+  gap: 0.7rem;
 }
 
 /* ---- No data / error (shared) ---- */

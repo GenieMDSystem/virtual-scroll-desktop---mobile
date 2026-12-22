@@ -62,6 +62,11 @@ export const routes: Routes = [
           import('./pages/row-heights.page').then((m) => m.RowHeightsPage),
       },
       {
+        path: 'auto-size',
+        loadComponent: () =>
+          import('./pages/auto-size.page').then((m) => m.AutoSizePage),
+      },
+      {
         path: 'loading-states',
         loadComponent: () =>
           import('./pages/loading-states.page').then((m) => m.LoadingStatesPage),

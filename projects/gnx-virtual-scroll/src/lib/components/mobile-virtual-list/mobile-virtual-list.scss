@@ -189,6 +189,18 @@
   padding-bottom: 0.5rem;
 }
 
+/* Measured rows: as tall as the item template, which brings its own gap.
+   flow-root keeps the template's margins inside the measured box. */
+.item-slot--auto {
+  display: flow-root;
+  padding-bottom: 0;
+}
+
+/* Only the list's own anchor correction may move the scroll position */
+.list-viewport--auto {
+  overflow-anchor: none;
+}
+
 .item-skeleton {
   height: 100%;
   border-radius: 10px;

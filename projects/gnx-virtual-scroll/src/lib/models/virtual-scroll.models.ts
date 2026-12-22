@@ -202,6 +202,16 @@ export interface VirtualItemContext<T> {
   index: number;
 }
 
+/** Context for a custom skeleton cell (desktop) or skeleton card (mobile). */
+export interface VirtualSkeletonContext<T = unknown> {
+  /** Same as {@link index} */
+  $implicit: number;
+  /** Row index of the placeholder */
+  index: number;
+  /** Column being rendered (desktop table); null in the mobile list */
+  column: ColumnView<T> | null;
+}
+
 /**
  * What the table / list body shows:
  * - loading — no rows yet and a fetch is pending (first page, refetch after filter/sort)

@@ -56,6 +56,11 @@ export const DEMO_NAV: DemoNavItem[] = [
     blurb: 'Per-row heights for cards and table, with infinite feed',
   },
   {
+    path: 'auto-size',
+    label: 'Auto heights',
+    blurb: 'Rows measured from their rendered content — no height function',
+  },
+  {
     path: 'loading-states',
     label: 'Loading & no data',
     blurb: 'Custom loading / empty / error content, header stays visible',

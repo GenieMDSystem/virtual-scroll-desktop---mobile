@@ -6,6 +6,7 @@ Enterprise Angular CDK virtual scroll library — desktop virtualized table, mob
 - **`gnx-mobile-virtual-list`** — virtualized card list with a custom item template and internal/external sorting.
 - **`VirtualDataSource`** — one data source for both components: static array, infinite feed, offset pages or cursor pages, with an LRU page cache.
 - **Per-row heights** — fixed or per-row height functions on both components, including infinite feeds.
+- **Loading and no-data states** — skeleton loading or your own loading / empty / error design on both components; the desktop header stays visible.
 
 ## Contents
 
@@ -20,6 +21,7 @@ Enterprise Angular CDK virtual scroll library — desktop virtualized table, mob
 - [Sorting](#sorting)
 - [Selection](#selection)
 - [Per-row heights](#per-row-heights)
+- [Auto-measured heights](#auto-measured-heights)
 - [Custom viewports](#custom-viewports)
 - [Utilities](#utilities)
 - [Types](#types)
@@ -174,7 +176,9 @@ Every request also carries `sort` (`SortPropDir[] | null`) and `filter` (`string
 | `hasMore` | `Signal<boolean>` | More remote pages are available. |
 | `sorts` | `Signal<SortPropDir[]>` | Active sorts; first entry is primary. |
 | `filter` | `Signal<string>` | Active filter query. |
+| `viewState` | `Signal<'loading' \| 'empty' \| 'ready'>` | What the body shows — drives the [loading / no-data templates](#gnxvirtualloading--gnxvirtualnodata--loading-and-no-data-states). |
 | `cacheStats` | `Signal<CacheStats>` | `{ pageCount, maxPages, hits, misses }`. |
+| `resetCount` | `Signal<number>` | Bumped by `setData`, `reset` and `reload` (not by filter, sort or page loads). [Auto-measured heights](#auto-measured-heights) are cleared when it changes. |
 | `sort` | `Signal<SortState \| null>` | *Deprecated* — primary sort in legacy shape. |
 
 Getters: `strategy`, `pageSize`, `isStatic`.
@@ -192,6 +196,7 @@ Getters: `strategy`, `pageSize`, `isStatic`.
 | `setSort(key)` | Cycle one column: asc → desc → none. |
 | `clearSort()` | Remove all sorts. |
 | `reset(strategy?)` | Clear cache and reload, optionally switching strategy (remote strategies need `fetchPage`). |
+| `reload()` | Re-run the current query (same strategy, filter and sorts) — e.g. retry after an error. |
 | `patchById(id, updater)` | Update one row in place (and in the cache). |
 | `onViewportRange(start, end)` | Called by the components with the rendered range; triggers page loads. |
 | `loadMore()` / `ensureRange(start, end)` | Manual loading for infinite/cursor and offset respectively. |
@@ -209,7 +214,8 @@ Page responses that arrive after `reset`, `setData`, `setFilter`, `applySorts` o
 |---|---|---|---|
 | `dataSource` | `VirtualDataSource<T>` | **required** | Rows to display. |
 | `columns` | `ColumnDef<T>[]` | **required** | Column definitions — see [Columns](#columns). |
-| `rowHeight` | `number \| VirtualItemSizeFn<T>` | `44` | Fixed row height in px, or `(row, index) => px` — see [Per-row heights](#per-row-heights). |
+| `rowHeight` | `number \| VirtualItemSizeFn<T>` | `44` | Fixed row height in px, or `(row, index) => px` — see [Per-row heights](#per-row-heights). With `autoSize`, the estimate for rows not measured yet. |
+| `autoSize` | `boolean` | `false` | Size each row to its tallest cell — see [Auto-measured heights](#auto-measured-heights). |
 | `title` | `string` | `'Desktop Virtual Table'` | Heading above the table. |
 | `ariaLabel` | `string` | `'Virtual table'` | `aria-label` of the table region. |
 | `showDebugInfo` | `boolean` | `true` | Show the metrics line (counts, widths, modes) under the title. |
@@ -223,6 +229,9 @@ Page responses that arrive after `reset`, `setData`, `setFilter`, `applySorts` o
 | `selectionType` | `SelectionType \| 'single' \| 'multi'` | `'multi'` | Single or multiple rows. |
 | `checkboxSelection` | `boolean` | `true` | Show a frozen checkbox column (requires `selection`). Header select-all appears in `multi` mode. |
 | `checkboxColumnWidth` | `number` | `44` | Checkbox column width in px. |
+| `loadingMessage` | `string` | `'Loading…'` | Built-in loading text (when no `gnxVirtualLoading` template). |
+| `noDataMessage` | `string` | `'No data to display'` | Built-in no-data text (when no `gnxVirtualNoData` template). |
+| `skeletonCount` | `number` | `0` | Skeleton rows while loading — see [skeleton loading](#gnxvirtualskeleton--skeleton-loading). `0` = spinner. |
 
 ### Outputs
 
@@ -238,14 +247,19 @@ Page responses that arrive after `reset`, `setData`, `setFilter`, `applySorts` o
 | `<ng-template gnxVirtualHeader column="key">` | Custom header content for a column. |
 | `<ng-template gnxVirtualCheckboxHeader>` | Custom select-all control in the checkbox column header (`multi` only). |
 | `<ng-template gnxVirtualCheckboxCell>` | Custom row checkbox in the checkbox column. |
+| `<ng-template gnxVirtualLoading>` | Custom loading state below the header — see [loading and no-data states](#gnxvirtualloading--gnxvirtualnodata--loading-and-no-data-states). |
+| `<ng-template gnxVirtualNoData>` | Custom no-data / no-results / error state below the header. |
+| `<ng-template gnxVirtualSkeleton [column]="key">` | Custom skeleton cell for loading rows (one column, or all columns without `column`). |
 
 ### Public methods
 
 | Method | Description |
 |---|---|
 | `scrollToIndex(index, behavior = 'auto')` | Scroll the row at `index` to the top of the table body. |
+| `invalidateSizes()` | `autoSize`: forget every measured row height; rendered rows are measured again. |
+| `invalidateSize(key: RowId)` | `autoSize`: forget one row's height (its `trackBy` key). |
 
-Use `viewChild(DesktopVirtualTableComponent)` to call it.
+Use `viewChild(DesktopVirtualTableComponent)` to call them. Read-only signals: `contentHeightPx` (total body height), `measuredCount` (rows measured so far with `autoSize`).
 
 ### Behaviour
 
@@ -254,6 +268,7 @@ Use `viewChild(DesktopVirtualTableComponent)` to call it.
 - Columns with `resizable !== false` show a drag handle on the header's right edge.
 - With `selection`: Ctrl/Cmd+A selects all (multi) and Escape clears, while the table has focus.
 - Loading and error pills appear in the header from `dataSource.loading()` / `dataSource.error()`.
+- With no rows, a loading or no-data state fills the body while the column header stays visible (and still scrolls sideways).
 
 ## Mobile list — `gnx-mobile-virtual-list`
 
@@ -264,7 +279,8 @@ Use `viewChild(DesktopVirtualTableComponent)` to call it.
 | Input | Type | Default | Description |
 |---|---|---|---|
 | `dataSource` | `VirtualDataSource<T>` | **required** | Items to display. |
-| `itemSize` | `number \| VirtualItemSizeFn<T>` | `156` | Item height in px **including the gap below each card**, or `(item, index) => px`. |
+| `itemSize` | `number \| VirtualItemSizeFn<T>` | `156` | Item height in px **including the gap below each card**, or `(item, index) => px`. With `autoSize`, the estimate for items not measured yet. |
+| `autoSize` | `boolean` | `false` | Size each item to its rendered template — see [Auto-measured heights](#auto-measured-heights). |
 | `title` | `string` | `'Mobile Virtual List'` | Heading in the built-in meta header. |
 | `ariaLabel` | `string` | `'Virtual list'` | `aria-label` of the list. |
 | `fitToContent` | `boolean` | `true` | Shrink the viewport to the content height when the list is shorter than its parent. |
@@ -273,6 +289,9 @@ Use `viewChild(DesktopVirtualTableComponent)` to call it.
 | `showSortBar` | `boolean` | `true` | Show the built-in "Sort by" bar (select + Asc/Desc button) when `sortColumns` has sortable columns. |
 | `externalSorting` | `boolean` | `true` | `true`: host/API sorts via `(sort)`; `false`: the list sorts loaded items itself. |
 | `sortChange` | `(event: SortEvent<T>) => void` | no-op | Callback alternative to the `(sort)` output (same payload). |
+| `loadingMessage` | `string` | `'Loading…'` | Built-in loading text (when no `gnxVirtualLoading` template). |
+| `noDataMessage` | `string` | `'No data to display'` | Built-in no-data text (when no `gnxVirtualNoData` template). |
+| `skeletonCount` | `number` | `0` | Skeleton cards while loading — see [skeleton loading](#gnxvirtualskeleton--skeleton-loading). `0` = spinner. |
 
 ### Outputs
 
@@ -285,6 +304,9 @@ Use `viewChild(DesktopVirtualTableComponent)` to call it.
 | Directive | Description |
 |---|---|
 | `<ng-template gnxVirtualItem let-item let-i="index">` | **Required.** Card template for each loaded item. |
+| `<ng-template gnxVirtualLoading>` | Custom loading state below the title / sort bar. |
+| `<ng-template gnxVirtualNoData>` | Custom no-data / no-results / error state below the title / sort bar. |
+| `<ng-template gnxVirtualSkeleton let-i>` | Custom skeleton card for loading items. |
 
 Rows that are not loaded yet (offset strategy) render a skeleton instead of your template.
 
@@ -295,8 +317,10 @@ Rows that are not loaded yet (offset strategy) render a skeleton instead of your
 | `scrollToIndex(index, behavior = 'auto')` | Scroll the item at `index` to the top of the list. |
 | `sortBy(prop \| null, dir = 'asc')` | Sort by one column, or clear with `null`. Emits `(sort)`. |
 | `toggleSortDirection()` | Flip the current sort between ascending and descending. |
+| `invalidateSizes()` | `autoSize`: forget every measured height; rendered items are measured again. |
+| `invalidateSize(key: RowId)` | `autoSize`: forget one item's height (its `trackBy` key). |
 
-Read-only signals: `activeSorts`, `primarySort`, `displayItems` (items in display order).
+Read-only signals: `activeSorts`, `primarySort`, `displayItems` (items in display order), `contentHeightPx`, `measuredCount`.
 
 ### Host classes
 
@@ -395,6 +419,103 @@ Row context `VirtualCheckboxCellContext<T>`:
 ```
 
 Context `VirtualItemContext<T>`: `$implicit` / `item` (`T`), `index` (`number`).
+
+### `gnxVirtualLoading` / `gnxVirtualNoData` — loading and no-data states
+
+Project any design for an empty body. Both directives work in the desktop table and the mobile list. Each one is optional; without it, a built-in state is shown (text from `loadingMessage` / `noDataMessage`).
+
+- **Desktop** — the state covers the body only; the column header (all panes, checkbox column, sort / resize) stays visible.
+- **Mobile** — the state replaces the cards; the title and sort bar stay visible. Works with `fitToContent`.
+
+Which one is shown comes from `dataSource.viewState()`:
+
+| `viewState` | When |
+|---|---|
+| `loading` | No rows yet and a request is pending — first page, or a refetch after a filter / sort change. |
+| `empty` | Nothing to show — no matches, an empty dataset (including `setData([])`), or a failed load (`error` is set). |
+| `ready` | Rows are available; the templates are not rendered. |
+
+```html
+<gnx-desktop-virtual-table [dataSource]="source" [columns]="columns">
+  <ng-template gnxVirtualLoading>
+    <my-skeleton-rows count="8" />
+  </ng-template>
+
+  <ng-template
+    gnxVirtualNoData
+    let-filter="filter"
+    let-error="error"
+    let-reload="reload"
+    let-clearFilter="clearFilter"
+  >
+    @if (error) {
+      <my-empty icon="error" [text]="error"><button (click)="reload()">Try again</button></my-empty>
+    } @else if (filter) {
+      <my-empty icon="search" text="No results for “{{ filter }}”">
+        <button (click)="clearFilter()">Clear filter</button>
+      </my-empty>
+    } @else {
+      <my-empty icon="inbox" text="No records yet" />
+    }
+  </ng-template>
+</gnx-desktop-virtual-table>
+```
+
+Context `VirtualStateContext` (same for both templates):
+
+| Field | Type | Description |
+|---|---|---|
+| `$implicit` / `state` | `'loading' \| 'empty'` | Current state. |
+| `filter` | `string` | Active filter (`''` when none). |
+| `error` | `string \| null` | Last load error. |
+| `reload` | `() => void` | `dataSource.reload()` — re-run the current query. |
+| `clearFilter` | `() => void` | `dataSource.setFilter('')`. |
+
+Layout: the template renders inside a flex column that fills the body. Use `margin: auto` to center your content, or let it stretch full width (e.g. skeleton rows). Tall content scrolls inside the body. The body keeps a minimum height of `--gnx-state-min-height` (desktop `240px`, mobile `220px`) so the state is visible even when the host has no fixed height.
+
+With the offset strategy and `estimatedTotal`, rows start as `null` placeholders, so you get skeleton rows instead of the loading state.
+
+### `gnxVirtualSkeleton` — skeleton loading
+
+Set `skeletonCount` to show skeleton rows / cards instead of a spinner. They render through the real layout — on desktop every skeleton cell sits in its column (frozen panes, widths, checkbox column), under the visible header.
+
+Skeletons appear:
+
+- while the first page loads, or a refetch after a filter / sort change (`skeletonCount` rows; a `gnxVirtualLoading` template takes priority here);
+- appended after the last row while the next infinite / cursor page loads (`skeletonCount` rows);
+- for `null` placeholder rows (offset strategy) — always, even with `skeletonCount` at `0`.
+
+Without a template you get the built-in shimmer bar (desktop) / shimmer card (mobile). Project `gnxVirtualSkeleton` to design your own:
+
+```html
+<gnx-desktop-virtual-table [dataSource]="source" [columns]="columns" [skeletonCount]="12">
+  <!-- Every column without its own skeleton -->
+  <ng-template gnxVirtualSkeleton let-i let-col="column">
+    <span class="bar" [style.width.%]="45 + ((i * 7 + col.width) % 40)"></span>
+  </ng-template>
+
+  <!-- One column -->
+  <ng-template gnxVirtualSkeleton column="status">
+    <span class="pill-skeleton"></span>
+  </ng-template>
+</gnx-desktop-virtual-table>
+
+<gnx-mobile-virtual-list [dataSource]="source" [itemSize]="104" [skeletonCount]="8">
+  <ng-template gnxVirtualItem let-item>…</ng-template>
+  <ng-template gnxVirtualSkeleton let-i>
+    <div class="card card--skeleton">…</div>
+  </ng-template>
+</gnx-mobile-virtual-list>
+```
+
+Context `VirtualSkeletonContext<T>`:
+
+| Field | Type | Description |
+|---|---|---|
+| `$implicit` / `index` | `number` | Row index of the placeholder. |
+| `column` | `ColumnView<T> \| null` | Column being rendered (desktop); `null` in the mobile list. |
+
+Skeleton rows are `null` items, so a `rowHeight` / `itemSize` function gets `null` for them — return your typical row height.
 
 Without a cell template, a cell shows `valueAccessor(row)` or `row[key]` as text (dates use `toLocaleDateString()`).
 
@@ -518,8 +639,54 @@ readonly cardHeight = (patient: Patient | null): number =>
 - Works with every data strategy, including infinite feeds: heights are computed for rows as they load.
 - Frozen-column panes share the same heights, so pinned and scrolling cells stay aligned.
 - When rows above the viewport change height, scroll position is corrected so visible rows don't jump.
-- Your template must fit inside the height you return; content is not measured.
+- Your template must fit inside the height you return; content is not measured. If heights depend on wrapped text or the screen width, use [auto-measured heights](#auto-measured-heights) instead.
 - `scrollToIndex(index, behavior?)` scrolls a row to the top of the list or table.
+
+## Auto-measured heights
+
+With `[autoSize]="true"`, rows take the height of their rendered content and are measured after they render — no height function to keep in sync with your template. `itemSize` / `rowHeight` (a number or a function) becomes the **estimate** used for rows that have not rendered yet.
+
+```html
+<gnx-mobile-virtual-list [dataSource]="source" [itemSize]="140" [autoSize]="true">
+  <ng-template gnxVirtualItem let-patient>
+    <article class="card">…</article>
+  </ng-template>
+</gnx-mobile-virtual-list>
+
+<gnx-desktop-virtual-table [dataSource]="source" [columns]="columns" [rowHeight]="44" [autoSize]="true" />
+```
+
+```scss
+// Mobile: the card brings its own gap — the list adds none in auto mode
+.card {
+  margin-bottom: 8px;
+}
+```
+
+**When to use it**
+
+| Heights are… | Use |
+|---|---|
+| All the same | `itemSize` / `rowHeight` as a number |
+| Known from the data (e.g. "has notes" → 68px, expanded → +48px) | A [height function](#per-row-heights) — exact from the first render |
+| Driven by wrapped text, images with intrinsic size, or the screen width | `autoSize` |
+
+**How it works**
+
+- One shared `ResizeObserver` measures every rendered row; changes within a frame are applied together on the next animation frame. Changes under 1px are ignored.
+- Sizes are cached by the data source's `trackBy` key, so they survive scrolling, view recycling, sorting and page loads. Loading placeholders (`null` rows) are never cached and keep the estimate height.
+- When rows above the viewport change height, the scroll position is corrected so visible rows don't move. Expanding or collapsing a row pushes the rows below it.
+- Cached sizes are cleared when the viewport width changes (mobile) or a column width changes (desktop), and on `setData` / `reset` / `reload` of the data source. Call `invalidateSizes()` or `invalidateSize(key)` for anything else that changes a row's layout without resizing it.
+- `scrollToIndex(i)` scrolls to the estimated offset, then re-scrolls once after the rows around `i` are measured. `'smooth'` follows the row's offset while the rows it passes are measured.
+- Desktop: every cell is measured and the row takes the tallest one (rounded up to whole pixels), so frozen and scrolling panes stay aligned. Cell text wraps instead of being truncated; set `--gnx-auto-cell-padding-y` (default `0.625rem`) for the vertical cell padding.
+- With `autoSize` off nothing is measured and rendering is exactly as with fixed or function heights.
+
+**Caveats**
+
+- The estimate decides the scrollbar size and position until rows are measured. A good average keeps the first scrollbar honest; a poor one makes the thumb drift as you scroll.
+- Mobile: the item slot has no gap in auto mode — put the spacing in your template (e.g. `margin-bottom` on the card). Margins stay inside the measured slot.
+- Rows that animate their height are measured every frame while they animate.
+- Desktop rows keep an explicit height so the panes line up; expanded content is clipped for a frame or two until it is measured.
 
 ## Custom viewports
 
@@ -540,8 +707,34 @@ readonly sizes = computed(() => resolveItemSizes(this.source.items(), this.cardH
 | `gnxItemSizes` | `ArrayLike<number>` | **required** | Height of each item by index. |
 | `gnxMinBufferPx` | `number` | `200` | Render more rows when less than this many px are buffered beyond the viewport. |
 | `gnxMaxBufferPx` | `number` | `400` | Buffer size to render up to. |
+| `gnxAutoSize` | `boolean` | `false` | Items render at their natural height and are measured afterwards (see below). |
 
 The directive provides a `VariableSizeVirtualScrollStrategy` per viewport (`setItemSizes`, `setBuffer`, `offsetOf`, `totalSize`, `scrollToIndex`), so several viewports on one page are independent.
+
+To measure items yourself, pair an `AutoSizeMeasurer` with the `gnxMeasureSlot` directive (`MeasureSlot`) and `resolveMeasuredSizes`:
+
+```ts
+readonly measurer = new AutoSizeMeasurer({ zone: inject(NgZone) });
+readonly sizes = computed(() => {
+  this.measurer.version(); // recompute when measurements land
+  return resolveMeasuredSizes(this.source.items(), 140, this.source.trackByIndex, this.measurer);
+});
+// ngOnDestroy: this.measurer.destroy()
+```
+
+```html
+<cdk-virtual-scroll-viewport [gnxItemSizes]="sizes()" [gnxAutoSize]="true" style="overflow-anchor: none">
+  <div
+    *cdkVirtualFor="let item of source.items(); let i = index"
+    style="display: flow-root"
+    [style.height.px]="item ? null : sizes()[i]"
+    [gnxMeasureSlot]="measurer"
+    [gnxMeasureKey]="item ? source.trackByIndex(i, item) : null"
+  >…</div>
+</cdk-virtual-scroll-viewport>
+```
+
+`AutoSizeMeasurer`: `observe(element, key, part?)`, `unobserve(element)`, `watchWidth(element)` (clear all sizes when its width changes), `invalidateAll()`, `invalidate(key)`, `get(key)`, `count`, `version` (signal), `destroy()`. Options (`AutoSizeMeasurerOptions`): `zone`, `adjust(element, px)` (e.g. add borders), and `createObserver` / `requestFrame` / `cancelFrame` for tests. Several elements can report one row via `gnxMeasurePart` — the row takes the tallest.
 
 ## Utilities
 
@@ -549,6 +742,7 @@ The directive provides a `VariableSizeVirtualScrollStrategy` per viewport (`setI
 |---|---|
 | `resolveItemSizes(items, size)` | `Float64Array` of heights from a number or `VirtualItemSizeFn`. |
 | `totalItemSize(sizes)` | Sum of heights (total content height). |
+| `resolveMeasuredSizes(items, estimate, keyOf, measurer)` | Like `resolveItemSizes`, with measured sizes for rows an `AutoSizeMeasurer` has seen. |
 | `resolveColumnMeta(col)` | Column with resolved `minWidth`, `maxWidth`, `flex`, `resizable`. |
 | `fitColumnsToContainer(metas, width, baseWidths, mode)` | Widths after applying a `ColumnMode`. |
 | `buildColumnViews(columns)` / `buildColumnViewsFromWidths(columns, widths)` | `ColumnView`s with frozen offsets. |
@@ -565,7 +759,7 @@ The directive provides a `VariableSizeVirtualScrollStrategy` per viewport (`setI
 
 Enums: `ColumnMode`, `SelectionType`, `SortDirection`, `SortType`.
 
-Types: `CacheStats`, `ColumnDef`, `ColumnView`, `InnerSortEvent`, `PageRequest`, `PageResult`, `PaginationStrategy`, `ResolvedColumnWidth`, `RowId`, `SortEvent`, `SortPropDir`, `SortState`, `VirtualCellContext`, `VirtualDataSourceConfig`, `VirtualFetchFn`, `VirtualFilterFn`, `VirtualHeaderContext`, `VirtualItemContext`, `VirtualItemSizeFn`.
+Types: `AutoSizeMeasurerOptions`, `CacheStats`, `ColumnDef`, `ColumnView`, `InnerSortEvent`, `PageRequest`, `PageResult`, `PaginationStrategy`, `ResolvedColumnWidth`, `RowId`, `SortEvent`, `SortPropDir`, `SortState`, `VirtualCellContext`, `VirtualDataSourceConfig`, `VirtualFetchFn`, `VirtualFilterFn`, `VirtualHeaderContext`, `VirtualItemContext`, `VirtualItemSizeFn`, `VirtualSkeletonContext`, `VirtualStateContext`, `VirtualViewState`.
 
 ## Styling
 

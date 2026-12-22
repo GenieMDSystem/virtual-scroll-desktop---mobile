@@ -15,6 +15,9 @@
           sort {{ externalSorting() ? 'external' : 'internal' }} /
           {{ resolvedSortType() }} ·
           {{ dataSource().strategy }}
+          @if (autoSize()) {
+            · rows auto
+          }
         </p>
       }
     </div>
@@ -104,17 +107,19 @@
 
           <cdk-virtual-scroll-viewport
             class="pane-viewport"
+            [class.pane-viewport--auto]="autoSize()"
             [gnxItemSizes]="rowSizes()"
             [gnxMinBufferPx]="bufferBasePx() * 10"
             [gnxMaxBufferPx]="bufferBasePx() * 20"
           >
             <div
               class="table-row"
-              *cdkVirtualFor="let row of displayItems(); trackBy: dataSource().trackByIndex; let i = index"
+              *cdkVirtualFor="let row of renderItems(); trackBy: dataSource().trackByIndex; let i = index"
               [class.table-row--selected]="row && isSelected(row)"
               [class.table-row--hover]="isRowHovered(i)"
               [class.table-row--even]="i % 2 === 0"
               [class.table-row--odd]="i % 2 === 1"
+              [class.table-row--auto]="autoSize()"
               [style.height.px]="rowSizes()[i]"
               [style.width.px]="leftWidth()"
               role="row"
@@ -140,6 +145,8 @@
                         (click)="onRowCheckboxClick(item, i, $event)"
                       />
                     }
+                  } @else {
+                    <span class="skeleton-check"></span>
                   }
                 </div>
               }
@@ -151,7 +158,18 @@
                     [style]="sizeStyle(col.width)"
                     role="cell"
                   >
-                    @if (cellTemplateMap().get(col.key); as tpl) {
+                    @if (autoSize()) {
+                      <div
+                        class="td__auto"
+                        [gnxMeasureSlot]="measurer"
+                        [gnxMeasureKey]="measureKey(item, i)"
+                        [gnxMeasurePart]="col.key"
+                      >
+                        <ng-container
+                          *ngTemplateOutlet="cellBody; context: { $implicit: item, column: col, index: i }"
+                        />
+                      </div>
+                    } @else if (cellTemplateMap().get(col.key); as tpl) {
                       <ng-container
                         *ngTemplateOutlet="tpl; context: cellContext(item, col, i)"
                       />
@@ -163,7 +181,7 @@
               } @else {
                 @for (col of leftCols(); track col.key) {
                   <div class="td td--skeleton" [style]="sizeStyle(col.width)">
-                    <span class="skeleton-bar"></span>
+                    <ng-container *ngTemplateOutlet="skeletonCell; context: { $implicit: col, index: i }" />
                   </div>
                 }
               }
@@ -216,17 +234,19 @@
         <cdk-virtual-scroll-viewport
           #centerViewport
           class="pane-viewport pane-viewport--center"
+          [class.pane-viewport--auto]="autoSize()"
           [gnxItemSizes]="rowSizes()"
           [gnxMinBufferPx]="bufferBasePx() * 10"
           [gnxMaxBufferPx]="bufferBasePx() * 20"
         >
           <div
             class="table-row"
-            *cdkVirtualFor="let row of displayItems(); trackBy: dataSource().trackByIndex; let i = index"
+            *cdkVirtualFor="let row of renderItems(); trackBy: dataSource().trackByIndex; let i = index"
             [class.table-row--selected]="row && isSelected(row)"
             [class.table-row--hover]="isRowHovered(i)"
             [class.table-row--even]="i % 2 === 0"
             [class.table-row--odd]="i % 2 === 1"
+            [class.table-row--auto]="autoSize()"
             [style.height.px]="rowSizes()[i]"
             [style.width.px]="centerWidth()"
             role="row"
@@ -237,7 +257,18 @@
             @if (row; as item) {
               @for (col of centerCols(); track col.key) {
                 <div class="td" [style]="sizeStyle(col.width)" role="cell">
-                  @if (cellTemplateMap().get(col.key); as tpl) {
+                  @if (autoSize()) {
+                    <div
+                      class="td__auto"
+                      [gnxMeasureSlot]="measurer"
+                      [gnxMeasureKey]="measureKey(item, i)"
+                      [gnxMeasurePart]="col.key"
+                    >
+                      <ng-container
+                        *ngTemplateOutlet="cellBody; context: { $implicit: item, column: col, index: i }"
+                      />
+                    </div>
+                  } @else if (cellTemplateMap().get(col.key); as tpl) {
                     <ng-container
                       *ngTemplateOutlet="tpl; context: cellContext(item, col, i)"
                     />
@@ -249,7 +280,7 @@
             } @else {
               @for (col of centerCols(); track col.key) {
                 <div class="td td--skeleton" [style]="sizeStyle(col.width)">
-                  <span class="skeleton-bar"></span>
+                  <ng-container *ngTemplateOutlet="skeletonCell; context: { $implicit: col, index: i }" />
                 </div>
               }
             }
@@ -301,17 +332,19 @@
 
           <cdk-virtual-scroll-viewport
             class="pane-viewport"
+            [class.pane-viewport--auto]="autoSize()"
             [gnxItemSizes]="rowSizes()"
             [gnxMinBufferPx]="bufferBasePx() * 10"
             [gnxMaxBufferPx]="bufferBasePx() * 20"
           >
             <div
               class="table-row"
-              *cdkVirtualFor="let row of displayItems(); trackBy: dataSource().trackByIndex; let i = index"
+              *cdkVirtualFor="let row of renderItems(); trackBy: dataSource().trackByIndex; let i = index"
               [class.table-row--selected]="row && isSelected(row)"
               [class.table-row--hover]="isRowHovered(i)"
               [class.table-row--even]="i % 2 === 0"
               [class.table-row--odd]="i % 2 === 1"
+              [class.table-row--auto]="autoSize()"
               [style.height.px]="rowSizes()[i]"
               [style.width.px]="rightWidth()"
               role="row"
@@ -328,7 +361,18 @@
                     [style]="sizeStyle(col.width)"
                     role="cell"
                   >
-                    @if (cellTemplateMap().get(col.key); as tpl) {
+                    @if (autoSize()) {
+                      <div
+                        class="td__auto"
+                        [gnxMeasureSlot]="measurer"
+                        [gnxMeasureKey]="measureKey(item, i)"
+                        [gnxMeasurePart]="col.key"
+                      >
+                        <ng-container
+                          *ngTemplateOutlet="cellBody; context: { $implicit: item, column: col, index: i }"
+                        />
+                      </div>
+                    } @else if (cellTemplateMap().get(col.key); as tpl) {
                       <ng-container
                         *ngTemplateOutlet="tpl; context: cellContext(item, col, i)"
                       />
@@ -340,7 +384,7 @@
               } @else {
                 @for (col of rightCols(); track col.key) {
                   <div class="td td--skeleton" [style]="sizeStyle(col.width)">
-                    <span class="skeleton-bar"></span>
+                    <ng-container *ngTemplateOutlet="skeletonCell; context: { $implicit: col, index: i }" />
                   </div>
                 }
               }
@@ -397,6 +441,23 @@
     </div>
   </div>
 </div>
+
+<!-- Cell content inside the measured wrapper (autoSize) -->
+<ng-template #cellBody let-row let-col="column" let-i="index">
+  @if (cellTemplateMap().get(col.key); as tpl) {
+    <ng-container *ngTemplateOutlet="tpl; context: cellContext(row, col, i)" />
+  } @else {
+    {{ cellText(row, col) }}
+  }
+</ng-template>
+
+<ng-template #skeletonCell let-col let-i="index">
+  @if (skeletonFor(col); as tpl) {
+    <ng-container *ngTemplateOutlet="tpl; context: skeletonContext(col, i)" />
+  } @else {
+    <span class="skeleton-bar"></span>
+  }
+</ng-template>
 
 <!-- Dedicated sort icons (click target) — ngx-datatable style -->
 <ng-template #sortBtn let-col>

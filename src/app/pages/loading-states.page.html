@@ -6,7 +6,9 @@
       <code>gnxVirtualNoData</code> — on the desktop table and the mobile list. On desktop the
       column header always stays visible. Templates get <code>let-filter</code>,
       <code>let-error</code>, <code>let-reload</code> and <code>let-clearFilter</code>; leave one
-      out to keep the built-in state.
+      out to keep the built-in state. Set <code>skeletonCount</code> for skeleton loading through
+      the real columns (also while the next page loads — scroll to the bottom), and style it per
+      column / card with <code>gnxVirtualSkeleton</code>.
     </p>
   </header>
 
@@ -29,14 +31,14 @@
 
     <span class="page__label">Design</span>
     <div class="page__group" role="group" aria-label="Design">
-      @for (d of designs; track d) {
+      @for (d of designs; track d.id) {
         <button
           type="button"
           class="page__btn"
-          [class.page__btn--active]="design() === d"
-          (click)="design.set(d)"
+          [class.page__btn--active]="design() === d.id"
+          (click)="design.set(d.id)"
         >
-          {{ d }}
+          {{ d.label }}
         </button>
       }
     </div>
@@ -84,6 +86,7 @@
         <gnx-mobile-virtual-list
           [dataSource]="source"
           [itemSize]="104"
+          [skeletonCount]="skeletonCount()"
           [sortColumns]="columns"
           (sort)="onSort($event)"
           title="Patients"
@@ -103,7 +106,20 @@
             </article>
           </ng-template>
 
-          @if (design() === 'custom') {
+          @if (design() === 'custom-skeleton') {
+            <!-- One skeleton card per placeholder, same height as a real card -->
+            <ng-template gnxVirtualSkeleton let-i>
+              <div class="mini-card mini-card--skeleton" role="listitem" aria-hidden="true">
+                <div class="mini-card__top">
+                  <span class="shimmer" [style.width.%]="45 + (i % 3) * 10"></span>
+                  <span class="shimmer shimmer--pill"></span>
+                </div>
+                <span class="shimmer" [style.width.%]="60 + (i % 2) * 15"></span>
+              </div>
+            </ng-template>
+          }
+
+          @if (design() === 'custom-template') {
             <ng-template gnxVirtualLoading>
               <div class="skeleton-cards" aria-label="Loading patients">
                 @for (i of skeletonCards; track i) {
@@ -116,7 +132,9 @@
                 <span class="skeleton-caption">Fetching patients…</span>
               </div>
             </ng-template>
+          }
 
+          @if (customNoData()) {
             <ng-template
               gnxVirtualNoData
               let-filter="filter"
@@ -141,6 +159,7 @@
         [columns]="columns"
         [columnMode]="ColumnMode.force"
         [selection]="selection"
+        [skeletonCount]="skeletonCount()"
         [showDebugInfo]="false"
         (sort)="onSort($event)"
         title="Patients"
@@ -156,7 +175,23 @@
           <span class="status" [attr.data-status]="row.status">{{ row.status }}</span>
         </ng-template>
 
-        @if (design() === 'custom') {
+        @if (design() === 'custom-skeleton') {
+          <!-- Default skeleton cell: varied widths so rows don't look stamped -->
+          <ng-template gnxVirtualSkeleton let-i let-col="column">
+            <span class="shimmer" [style.width.%]="45 + ((i * 7 + col.width) % 40)"></span>
+          </ng-template>
+
+          <ng-template gnxVirtualSkeleton column="patientName" let-i>
+            <span class="shimmer shimmer--avatar"></span>
+            <span class="shimmer" [style.width.%]="50 + (i % 3) * 12"></span>
+          </ng-template>
+
+          <ng-template gnxVirtualSkeleton column="status">
+            <span class="shimmer shimmer--pill"></span>
+          </ng-template>
+        }
+
+        @if (design() === 'custom-template') {
           <ng-template gnxVirtualLoading>
             <div class="skeleton-table" aria-label="Loading patients">
               <span class="progress-bar" aria-hidden="true"></span>
@@ -173,7 +208,9 @@
               }
             </div>
           </ng-template>
+        }
 
+        @if (customNoData()) {
           <ng-template
             gnxVirtualNoData
             let-filter="filter"

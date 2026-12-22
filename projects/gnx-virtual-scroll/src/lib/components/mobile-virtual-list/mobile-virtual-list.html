@@ -57,18 +57,23 @@
     class="list-viewport"
     [class.list-viewport--fit]="fitToContent() && isFitted()"
     [class.list-viewport--state]="stateContext()"
+    [class.list-viewport--auto]="autoSize()"
     [style.height.px]="fitToContent() ? viewportHeightPx() : null"
     [gnxItemSizes]="itemSizes()"
     [gnxMinBufferPx]="bufferBasePx() * 4"
     [gnxMaxBufferPx]="bufferBasePx() * 8"
+    [gnxAutoSize]="autoSize()"
     role="list"
     [attr.aria-label]="ariaLabel()"
     [attr.aria-busy]="viewState() === 'loading'"
   >
     <div
       class="item-slot"
-      *cdkVirtualFor="let row of displayItems(); trackBy: dataSource().trackByIndex; let i = index"
-      [style.height.px]="itemSizes()[i]"
+      *cdkVirtualFor="let row of renderItems(); trackBy: dataSource().trackByIndex; let i = index"
+      [class.item-slot--auto]="autoSize() && row"
+      [style.height.px]="autoSize() && row ? null : itemSizes()[i]"
+      [gnxMeasureSlot]="autoSize() ? measurer : null"
+      [gnxMeasureKey]="autoSize() && row ? dataSource().trackByIndex(i, row) : null"
     >
       @if (row; as item) {
         <ng-container
@@ -76,6 +81,10 @@
             itemDef().templateRef;
             context: { $implicit: item, item: item, index: i }
           "
+        />
+      } @else if (skeletonDef(); as def) {
+        <ng-container
+          *ngTemplateOutlet="def.templateRef; context: { $implicit: i, index: i, column: null }"
         />
       } @else {
         <div class="item-skeleton" role="listitem"></div>

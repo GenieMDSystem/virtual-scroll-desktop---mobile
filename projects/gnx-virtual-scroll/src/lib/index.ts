@@ -10,11 +10,18 @@ export {
   VirtualCheckboxHeaderDef,
 } from './directives/virtual-checkbox.directive';
 export { VirtualItemDef } from './directives/virtual-item.directive';
+export { VirtualSkeletonDef } from './directives/virtual-skeleton.directive';
 export {
   VirtualLoadingDef,
   VirtualNoDataDef,
 } from './directives/virtual-state.directive';
 export { VariableSizeVirtualScrollStrategy } from './scrolling/variable-size-virtual-scroll-strategy';
+export {
+  AutoSizeMeasurer,
+  resolveMeasuredSizes,
+} from './scrolling/auto-size-measurer';
+export type { AutoSizeMeasurerOptions } from './scrolling/auto-size-measurer';
+export { MeasureSlot } from './scrolling/measure-slot.directive';
 export {
   VariableSizeVirtualScroll,
   resolveItemSizes,
@@ -60,6 +67,7 @@ export type {
   VirtualHeaderContext,
   VirtualItemContext,
   VirtualItemSizeFn,
+  VirtualSkeletonContext,
   VirtualStateContext,
   VirtualViewState,
 } from './models/virtual-scroll.models';

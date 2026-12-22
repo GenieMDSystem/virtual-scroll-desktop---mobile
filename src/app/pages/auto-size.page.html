@@ -1,0 +1,230 @@
+<div class="page">
+  <header class="page__header">
+    <h2>Auto-measured heights</h2>
+    <p class="page__lead">
+      With <code>[autoSize]="true"</code> each row is as tall as its rendered content — wrapped
+      text, an expanded section, a narrower screen. No height function to keep in sync:
+      <code>itemSize</code> / <code>rowHeight</code> is only the estimate for rows that haven't
+      rendered yet.
+    </p>
+  </header>
+
+  <div class="page__toolbar">
+    <app-demo-controls />
+
+    <span class="page__label">Heights</span>
+    <div class="page__group" role="group" aria-label="Height mode">
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="mode() === 'auto'"
+        (click)="mode.set('auto')"
+      >
+        Auto
+      </button>
+      <button
+        type="button"
+        class="page__btn"
+        [class.page__btn--active]="mode() === 'fixed'"
+        (click)="mode.set('fixed')"
+      >
+        Fixed {{ estimate() }}px
+      </button>
+    </div>
+
+    <label class="page__select">
+      Estimate
+      <select (change)="estimateIndex.set(+$any($event.target).value)">
+        @for (px of estimates(); track $index) {
+          <option [value]="$index" [selected]="$index === estimateIndex()">{{ px }}px</option>
+        }
+      </select>
+    </label>
+
+    <div class="page__group">
+      <button type="button" class="page__btn" [disabled]="mode() === 'fixed'" (click)="expandAll()">
+        Expand all
+      </button>
+      <button
+        type="button"
+        class="page__btn"
+        [disabled]="mode() === 'fixed' || !expandedCount()"
+        (click)="collapseAll()"
+      >
+        Collapse all
+      </button>
+      <button type="button" class="page__btn" [disabled]="mode() === 'fixed'" (click)="remeasure()">
+        Re-measure
+      </button>
+    </div>
+
+    <form class="page__group as-jump" (submit)="jump($event)">
+      <label class="page__label" for="as-jump-input">scrollToIndex</label>
+      <input
+        id="as-jump-input"
+        type="number"
+        min="0"
+        [max]="rowCount() - 1"
+        [value]="jumpTo()"
+        (input)="jumpTo.set(+$any($event.target).value)"
+      />
+      <button type="submit" class="page__btn page__btn--primary">Go</button>
+      <button type="button" class="page__btn" (click)="jump($event, 'smooth')">Smooth</button>
+    </form>
+  </div>
+
+  <div class="as-layout page__body">
+    @if (view() === 'cards') {
+      <div class="as-phone">
+        <gnx-mobile-virtual-list
+          class="as-phone__list"
+          [dataSource]="source()"
+          [itemSize]="estimate()"
+          [autoSize]="mode() === 'auto'"
+          [fitToContent]="false"
+          title="Patients"
+          ariaLabel="Patients with measured card heights"
+        >
+          <ng-template gnxVirtualItem let-patient let-i="index">
+            <article
+              class="as-card"
+              role="listitem"
+              [class.as-card--open]="isExpanded(patient)"
+              [class.as-card--fixed]="mode() === 'fixed'"
+            >
+              <div class="as-card__top">
+                <div class="as-card__identity">
+                  <span class="as-card__name">{{ patient.patientName }}</span>
+                  <span class="as-card__id">#{{ i }} · {{ patient.id }}</span>
+                </div>
+                <span class="as-status" [attr.data-status]="patient.status">
+                  {{ patient.status }}
+                </span>
+                @if (mode() === 'auto') {
+                  <button
+                    type="button"
+                    class="as-toggle"
+                    [attr.aria-expanded]="isExpanded(patient)"
+                    (click)="toggle(patient)"
+                  >
+                    {{ isExpanded(patient) ? 'Less' : 'Details' }}
+                  </button>
+                }
+              </div>
+
+              <p class="as-card__summary">{{ summary(patient) }}</p>
+
+              @if (isExpanded(patient)) {
+                <dl class="as-card__details">
+                  <div><dt>Department</dt><dd>{{ patient.department }}</dd></div>
+                  <div><dt>Room</dt><dd>{{ patient.room }}</dd></div>
+                  <div><dt>Gender / Age</dt><dd>{{ patient.gender }} · {{ patient.age }}</dd></div>
+                  <div><dt>K By</dt><dd>{{ patient.kByName }}</dd></div>
+                  <div><dt>Created</dt><dd>{{ patient.createdDate | date: 'mediumDate' }}</dd></div>
+                </dl>
+                <div class="as-card__actions">
+                  <button type="button" class="as-btn as-btn--approve" (click)="setStatus(patient, 'approved')">
+                    Approve
+                  </button>
+                  <button type="button" class="as-btn as-btn--reject" (click)="setStatus(patient, 'rejected')">
+                    Reject
+                  </button>
+                </div>
+              }
+            </article>
+          </ng-template>
+        </gnx-mobile-virtual-list>
+      </div>
+    } @else {
+      <div class="as-table">
+        <gnx-desktop-virtual-table
+          class="as-table__grid"
+          [dataSource]="source()"
+          [columns]="columns"
+          [rowHeight]="estimate()"
+          [autoSize]="mode() === 'auto'"
+          [externalSorting]="true"
+          [showDebugInfo]="false"
+          [striped]="true"
+          title="Patients"
+          ariaLabel="Patient table with measured row heights"
+        >
+          <ng-template gnxVirtualCell column="summary" let-row>
+            <div class="as-cell">
+              <span class="as-cell__text">{{ summary(row) }}</span>
+              @if (isExpanded(row)) {
+                <span class="as-cell__extra">
+                  {{ row.department }} · room {{ row.room }} · {{ row.gender }} · age {{ row.age }}
+                </span>
+                <span class="as-cell__extra as-cell__extra--muted">Seen by {{ row.kByName }}</span>
+              }
+            </div>
+          </ng-template>
+
+          <ng-template gnxVirtualCell column="createdDate" let-value="value">
+            {{ value | date: 'mediumDate' }}
+          </ng-template>
+
+          <ng-template gnxVirtualCell column="status" let-value="value">
+            <span class="as-status" [attr.data-status]="value">{{ value }}</span>
+          </ng-template>
+
+          <ng-template gnxVirtualCell column="expand" let-row>
+            @if (mode() === 'auto') {
+              <button
+                type="button"
+                class="as-toggle"
+                [attr.aria-expanded]="isExpanded(row)"
+                (click)="toggle(row)"
+              >
+                {{ isExpanded(row) ? 'Less' : 'Details' }}
+              </button>
+            }
+          </ng-template>
+        </gnx-desktop-virtual-table>
+      </div>
+    }
+
+    <aside class="as-side">
+      <section class="as-panel">
+        <h3>Live</h3>
+        <dl class="as-stats">
+          <dt>Rows loaded</dt>
+          <dd>{{ rowCount() | number }} / {{ totalCount() | number }}</dd>
+          <dt>Feed</dt>
+          <dd>{{ data() === 'feed' ? (loading() ? 'Loading…' : 'Idle') : 'In-memory' }}</dd>
+          <dt>Measured rows</dt>
+          <dd>{{ measuredCount() | number }}</dd>
+          <dt>Expanded</dt>
+          <dd>{{ expandedCount() | number }}</dd>
+          <dt>Content height</dt>
+          <dd>{{ contentHeight() | number: '1.0-0' }}px</dd>
+          <dt>Average row</dt>
+          <dd>{{ averageHeight() | number: '1.0-1' }}px</dd>
+        </dl>
+      </section>
+
+      <section class="as-panel">
+        <h3>How it works</h3>
+        @if (mode() === 'auto') {
+          <ul class="as-notes">
+            <li>Rendered rows are measured; their height is cached by <code>trackBy</code> key.</li>
+            <li>Rows not rendered yet count as {{ estimate() }}px, so the scrollbar settles as you scroll.</li>
+            <li>Rows above the first visible one may change height — the visible row stays put.</li>
+            <li>Resize the window: a new width clears every height and rendered rows re-measure.</li>
+          </ul>
+        } @else {
+          <p class="as-hint">
+            Every row is {{ estimate() }}px. Long summaries are clipped and short ones leave
+            empty space — what auto size avoids.
+          </p>
+        }
+      </section>
+
+      <section class="as-panel">
+        <h3>Usage</h3>
+        <pre class="as-code"><code>{{ usage() }}</code></pre>
+      </section>
+    </aside>
+  </div>
+</div>

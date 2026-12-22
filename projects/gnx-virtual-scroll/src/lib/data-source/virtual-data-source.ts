@@ -62,6 +62,7 @@ export class VirtualDataSource<T> {
   private readonly _cacheTick = signal(0);
   private readonly _sorts = signal<SortPropDir[]>([]);
   private readonly _filter = signal('');
+  private readonly _resetCount = signal(0);
 
   readonly items = this._items.asReadonly();
   readonly totalCount = this._totalCount.asReadonly();
@@ -86,6 +87,12 @@ export class VirtualDataSource<T> {
     } satisfies SortState;
   });
   readonly filter = this._filter.asReadonly();
+  /**
+   * Bumped by {@link reset} / {@link reload} / {@link setData} — the dataset
+   * may have changed, so per-row caches (e.g. measured heights) should be
+   * dropped. Filter, sort and page loads do not bump it.
+   */
+  readonly resetCount = this._resetCount.asReadonly();
   /**
    * Body state for loading / no-data templates. `loading` covers the gap
    * before the first request starts (hasMore with nothing in flight yet).
@@ -184,6 +191,7 @@ export class VirtualDataSource<T> {
    */
   setData(data: T[]): void {
     this.generation++;
+    this._resetCount.update((n) => n + 1);
     this.rawData = data.slice();
     this._strategy = 'static';
     this.cache.clear();
@@ -329,6 +337,7 @@ export class VirtualDataSource<T> {
 
   reset(strategy?: PaginationStrategy): void {
     this.generation++;
+    this._resetCount.update((n) => n + 1);
     if (strategy) {
       this._strategy = strategy;
     }

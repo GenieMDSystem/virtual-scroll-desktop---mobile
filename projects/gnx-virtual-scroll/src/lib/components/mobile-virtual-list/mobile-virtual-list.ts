@@ -13,6 +13,7 @@ import {
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ListRange } from '@angular/cdk/collections';
@@ -23,18 +24,28 @@ import {
 import { VirtualDataSource } from '../../data-source/virtual-data-source';
 import { VirtualItemDef } from '../../directives/virtual-item.directive';
 import {
+  VirtualSkeletonDef,
+  withSkeletonRows,
+} from '../../directives/virtual-skeleton.directive';
+import {
   VirtualLoadingDef,
   VirtualNoDataDef,
   buildStateContext,
 } from '../../directives/virtual-state.directive';
 import {
   ColumnDef,
+  RowId,
   SortDirection,
   SortEvent,
   SortPropDir,
   VirtualItemSizeFn,
   VirtualStateContext,
 } from '../../models/virtual-scroll.models';
+import {
+  AutoSizeMeasurer,
+  resolveMeasuredSizes,
+} from '../../scrolling/auto-size-measurer';
+import { MeasureSlot } from '../../scrolling/measure-slot.directive';
 import {
   VariableSizeVirtualScroll,
   resolveItemSizes,
@@ -52,7 +63,13 @@ const DEFAULT_ITEM_SIZE = 156;
 @Component({
   selector: 'gnx-mobile-virtual-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScrollingModule, VariableSizeVirtualScroll, DecimalPipe, NgTemplateOutlet],
+  imports: [
+    ScrollingModule,
+    VariableSizeVirtualScroll,
+    MeasureSlot,
+    DecimalPipe,
+    NgTemplateOutlet,
+  ],
   templateUrl: './mobile-virtual-list.html',
   styleUrl: './mobile-virtual-list.scss',
   host: {
@@ -74,8 +91,17 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
    * - function — per-item height, `(item, index) => px`; `item` is null while
    *   a row is still loading. Signals read inside the function are tracked,
    *   so heights update when they change (e.g. expand / collapse).
+   *
+   * With {@link autoSize} this is only the estimate for rows that have not
+   * been rendered (measured) yet.
    */
   readonly itemSize = input<number | VirtualItemSizeFn<T>>(DEFAULT_ITEM_SIZE);
+  /**
+   * Measure rendered rows: each row is exactly as tall as its item template
+   * (include the gap between cards in the template). Unmeasured rows use
+   * {@link itemSize} as an estimate.
+   */
+  readonly autoSize = input(false);
   readonly title = input('Mobile Virtual List');
   readonly ariaLabel = input('Virtual list');
   /**
@@ -110,14 +136,27 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
   readonly loadingMessage = input('Loading…');
   /** Default no-data text when no `gnxVirtualNoData` template is projected. */
   readonly noDataMessage = input('No data to display');
+  /**
+   * Skeleton cards shown while loading: instead of the spinner while the
+   * first page loads (a `gnxVirtualLoading` template still wins), and
+   * appended while the next infinite / cursor page loads. 0 turns it off.
+   */
+  readonly skeletonCount = input(0);
 
   readonly itemDef = contentChild.required(VirtualItemDef);
   readonly loadingDef = contentChild(VirtualLoadingDef);
   readonly noDataDef = contentChild(VirtualNoDataDef);
+  readonly skeletonDef = contentChild(VirtualSkeletonDef);
 
   @ViewChild(CdkVirtualScrollViewport)
   private viewport!: CdkVirtualScrollViewport;
+  @ViewChild(VariableSizeVirtualScroll)
+  private sizing?: VariableSizeVirtualScroll;
   @ViewChild('meta') private metaRef?: ElementRef<HTMLElement>;
+
+  /** Measured row heights for {@link autoSize}. */
+  readonly measurer = new AutoSizeMeasurer({ zone: this.ngZone });
+  private readonly viewportEl = signal<HTMLElement | null>(null);
 
   private readonly availablePx = signal(0);
   /** Explicit viewport height when fitting; null = CSS flex fill */
@@ -161,40 +200,105 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     return sortItemsInternal(items, sorts, this.sortColumns());
   });
 
-  readonly itemCount = computed(() => this.displayItems().length);
-
   readonly viewState = computed(() => this.dataSource().viewState());
 
-  /** Context for loading / no-data outlets; null while items are shown. */
+  /** Items bound to CDK: display items plus skeleton cards. */
+  readonly renderItems = computed(() =>
+    withSkeletonRows(
+      this.displayItems(),
+      this.dataSource(),
+      this.skeletonCount(),
+      !this.loadingDef(),
+    ),
+  );
+
+  readonly itemCount = computed(() => this.renderItems().length);
+
+  /** Context for the loading / no-data block; null while items (or skeletons) show. */
   readonly stateContext = computed((): VirtualStateContext | null => {
     const state = this.viewState();
-    return state === 'ready' ? null : buildStateContext(this.dataSource(), state);
+    if (state === 'ready' || this.itemCount() > 0) {
+      return null;
+    }
+    return buildStateContext(this.dataSource(), state);
   });
 
-  /** Resolved height per displayed item index. */
-  readonly itemSizes = computed(() =>
-    resolveItemSizes(this.displayItems(), this.itemSize()),
-  );
+  /** Resolved height per rendered item index. */
+  readonly itemSizes = computed(() => {
+    if (!this.autoSize()) {
+      return resolveItemSizes(this.renderItems(), this.itemSize());
+    }
+    this.measurer.version();
+    return resolveMeasuredSizes(
+      this.renderItems(),
+      this.itemSize(),
+      this.dataSource().trackByIndex,
+      this.measurer,
+    );
+  });
 
   readonly contentHeightPx = computed(() => totalItemSize(this.itemSizes()));
 
   /** Typical item height, used to size the render buffers. */
   readonly bufferBasePx = computed(() => {
     const size = this.itemSize();
-    if (typeof size === 'number') {
+    if (typeof size === 'number' && !this.autoSize()) {
       return size;
     }
     const count = this.itemCount();
-    return count ? this.contentHeightPx() / count : DEFAULT_ITEM_SIZE;
+    if (count) {
+      return this.autoSize()
+        ? Math.round(this.contentHeightPx() / count)
+        : this.contentHeightPx() / count;
+    }
+    return typeof size === 'number' ? size : DEFAULT_ITEM_SIZE;
   });
 
   readonly itemSizeLabel = computed(() => {
+    if (this.autoSize()) {
+      return 'auto';
+    }
     const size = this.itemSize();
     return typeof size === 'number' ? `${size}px` : 'variable';
   });
 
+  /** Rows with a measured height ({@link autoSize}). */
+  readonly measuredCount = computed(() => {
+    this.measurer.version();
+    return this.autoSize() ? this.measurer.count : 0;
+  });
+
   private readonly initEffect = effect(() => {
     void this.dataSource().init();
+  });
+
+  /** Re-measure when the viewport width changes (text rewraps). */
+  private readonly autoSizeEffect = effect(() => {
+    const auto = this.autoSize();
+    const el = this.viewportEl();
+    if (!el) {
+      return;
+    }
+    if (auto) {
+      this.measurer.watchWidth(el);
+    } else {
+      this.measurer.unwatchWidth(el);
+      if (this.measurer.count) {
+        this.measurer.invalidateAll();
+      }
+    }
+  });
+
+  private dataSourceSeen = false;
+  /** A new data source or a full reset may bring different rows under the same keys. */
+  private readonly resetEffect = effect(() => {
+    this.dataSource().resetCount();
+    untracked(() => {
+      if (this.dataSourceSeen) {
+        this.measurer.invalidateAll();
+      }
+      this.dataSourceSeen = true;
+    });
   });
 
   /** Drop client sorts when switching to external mode */
@@ -273,9 +377,27 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     this.availablePx.set(Math.floor(h));
   }
 
-  /** Scroll so the item at `index` is at the top of the viewport. */
+  /**
+   * Scroll so the item at `index` is at the top of the viewport. With
+   * {@link autoSize}, it scrolls to the estimated offset and re-scrolls once
+   * after the rows around it are measured.
+   */
   scrollToIndex(index: number, behavior: ScrollBehavior = 'auto'): void {
+    if (this.autoSize() && this.sizing) {
+      this.sizing.scrollStrategy.scrollToIndex(index, behavior, true);
+      return;
+    }
     this.viewport?.scrollToIndex(index, behavior);
+  }
+
+  /** {@link autoSize}: forget every measured height (rendered rows are re-measured). */
+  invalidateSizes(): void {
+    this.measurer.invalidateAll();
+  }
+
+  /** {@link autoSize}: forget one row's measured height (its `trackBy` key). */
+  invalidateSize(key: RowId): void {
+    this.measurer.invalidate(key);
   }
 
   /**
@@ -343,6 +465,7 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
       this.notifyRange(range),
     );
     this.notifyRange(this.viewport.getRenderedRange());
+    this.viewportEl.set(this.viewport.elementRef.nativeElement);
 
     this.measureAvailable();
     this.applyFitHeight();
@@ -363,6 +486,7 @@ export class MobileVirtualListComponent<T> implements AfterViewInit {
     this.destroyRef.onDestroy(() => {
       rangeSub.unsubscribe();
       ro.disconnect();
+      this.measurer.destroy();
     });
   }
 }

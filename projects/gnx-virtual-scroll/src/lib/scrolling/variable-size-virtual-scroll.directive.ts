@@ -50,10 +50,18 @@ export class VariableSizeVirtualScroll {
   readonly itemSizes = input.required<ArrayLike<number>>({ alias: 'gnxItemSizes' });
   readonly minBufferPx = input(200, { alias: 'gnxMinBufferPx' });
   readonly maxBufferPx = input(400, { alias: 'gnxMaxBufferPx' });
+  /**
+   * Items take their rendered (auto) height and are measured afterwards, so
+   * an unmeasured item can be taller or shorter than its size.
+   */
+  readonly autoSize = input(false, { alias: 'gnxAutoSize' });
 
   readonly scrollStrategy = new VariableSizeVirtualScrollStrategy();
 
   constructor() {
+    effect(() => {
+      this.scrollStrategy.autoSize = this.autoSize();
+    });
     effect(() => {
       const sizes = this.itemSizes();
       const min = this.minBufferPx();
